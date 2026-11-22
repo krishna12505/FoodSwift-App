@@ -1,3 +1,4 @@
+
 import { useState } from "react";
 import {
   BrowserRouter,
@@ -23,6 +24,7 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import ResetPassword from "./pages/ResetPassword";
 import SavedAddresses from "./pages/SavedAddresses";
 import Chatbot from "./pages/Chatbot";
+import OrderRating from "./pages/OrderRating";
 
 function AppContent() {
   const [showLogin, setShowLogin] = useState(false);
@@ -31,6 +33,7 @@ function AppContent() {
   const location = useLocation();
 
   const isMenuPage = location.pathname === "/menu";
+  const isRatingPage = location.pathname.startsWith("/rate-order/");
 
   // Show chatbot only on customer-facing pages
   const showChatbot = [
@@ -46,7 +49,7 @@ function AppContent() {
   return (
     <div>
       {/* Header */}
-      {!isMenuPage && (
+      {!isMenuPage && !isRatingPage && (
         <Header
           openLogin={() => setShowLogin(true)}
           openRegister={() => setShowRegister(true)}
@@ -80,6 +83,12 @@ function AppContent() {
         {/* Public pages */}
         <Route path="/" element={<CustomerHome />} />
         <Route path="/menu" element={<RestaurantMenu />} />
+
+        {/* Customer Order Rating */}
+        <Route
+          path="/rate-order/:orderId"
+          element={<OrderRating />}
+        />
 
         {/* Customer pages */}
         <Route

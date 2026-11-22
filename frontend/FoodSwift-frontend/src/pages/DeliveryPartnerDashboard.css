@@ -514,3 +514,544 @@
     width: 100%;
   }
 }
+
+
+/* =========================================
+   DELIVERY PARTNER EARNINGS
+========================================= */
+
+.partner-earnings-section {
+  width: 90%;
+  margin: 0 auto 30px;
+  padding: 26px;
+  background: #fff;
+  border: 1px solid #eee;
+  border-radius: 16px;
+}
+
+.partner-earnings-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 24px;
+}
+
+.partner-earnings-heading h2 {
+  margin: 8px 0;
+  color: #202124;
+  font-size: 23px;
+}
+
+.partner-earnings-heading p {
+  margin: 0;
+  color: #888;
+  font-size: 13px;
+}
+
+.partner-earnings-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.partner-earning-card {
+  min-width: 0;
+  padding: 22px;
+  border: 1px solid #eee;
+  border-radius: 13px;
+  background: #fff;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.partner-earning-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 5px 18px rgba(0, 0, 0, 0.045);
+}
+
+.partner-earning-card span {
+  display: block;
+  margin-bottom: 13px;
+  color: #777;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.partner-earning-card strong {
+  display: block;
+  color: #252525;
+  font-size: clamp(21px, 2.2vw, 28px);
+  font-weight: 800;
+  letter-spacing: -0.7px;
+  overflow-wrap: anywhere;
+}
+
+.partner-earning-card small {
+  display: block;
+  margin-top: 9px;
+  color: #999;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.partner-earning-primary {
+  background: linear-gradient(120deg, #fff0dc, #fffaf4);
+  border-color: #ffe1bd;
+}
+
+.partner-earning-primary strong {
+  color: #e87500;
+}
+
+.partner-earning-info {
+  margin-top: 20px;
+  padding: 19px 20px;
+  border: 1px solid #ffe5c8;
+  border-radius: 12px;
+  background: #fffaf4;
+}
+
+.partner-earning-info strong {
+  display: block;
+  margin-bottom: 8px;
+  color: #333;
+  font-size: 14px;
+}
+
+.partner-earning-info p {
+  margin: 0;
+  color: #555;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.partner-earning-info small {
+  display: block;
+  margin-top: 9px;
+  color: #999;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+/* Earnings history */
+
+.partner-earning-history {
+  margin-top: 28px;
+}
+
+.partner-earning-history-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  margin-bottom: 17px;
+}
+
+.partner-earning-history-heading h3 {
+  margin: 0;
+  font-size: 18px;
+  color: #252525;
+}
+
+.partner-earning-history-heading p {
+  margin: 6px 0 0;
+  color: #999;
+  font-size: 12px;
+}
+
+.partner-earning-history-heading > span {
+  padding: 7px 12px;
+  border-radius: 20px;
+  background: #fff0dc;
+  color: #c76600;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.partner-earning-table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid #eee;
+  border-radius: 11px;
+}
+
+.partner-earning-table {
+  width: 100%;
+  min-width: 850px;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.partner-earning-table th {
+  padding: 15px 13px;
+  background: #fafafa;
+  color: #777;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  border-bottom: 1px solid #eee;
+}
+
+.partner-earning-table td {
+  padding: 15px 13px;
+  color: #555;
+  font-size: 12px;
+  border-bottom: 1px solid #f1f1f1;
+  white-space: nowrap;
+}
+
+.partner-earning-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.partner-earning-table tbody tr:hover {
+  background: #fffaf4;
+}
+
+.partner-earning-table .partner-earning-amount {
+  color: #e87500;
+  font-weight: 800;
+}
+
+.partner-payout-status {
+  display: inline-block;
+  padding: 6px 10px;
+  border-radius: 20px;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.payout-pending {
+  background: #fff2d9;
+  color: #a76500;
+}
+
+.payout-paid {
+  background: #e4f7e9;
+  color: #20783b;
+}
+
+.partner-earning-empty {
+  padding: 35px 20px;
+  border: 1px dashed #e5e5e5;
+  border-radius: 12px;
+  text-align: center;
+  background: #fdfdfd;
+}
+
+.partner-earning-empty h3 {
+  margin: 0 0 9px;
+  color: #333;
+  font-size: 15px;
+}
+
+.partner-earning-empty p {
+  max-width: 440px;
+  margin: 0 auto;
+  color: #999;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+/* Earnings responsive layout */
+
+@media (max-width: 900px) {
+  .partner-earnings-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
+  .partner-earnings-section {
+    padding: 18px;
+  }
+
+  .partner-earnings-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .partner-earnings-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .partner-earning-card {
+    padding: 18px;
+  }
+
+  .partner-earning-history-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .partner-earning-info {
+    padding: 16px;
+  }
+
+  .partner-earning-table {
+    min-width: 800px;
+  }
+}
+
+/* LIVE GPS LOCATION STATUS */
+
+.delivery-gps-status {
+  margin: 20px 5%;
+  padding: 16px 20px;
+  border-radius: 10px;
+  border: 1px solid #e5e7eb;
+  background: #ffffff;
+}
+
+.delivery-gps-status strong {
+  display: block;
+  font-size: 15px;
+  margin-bottom: 6px;
+}
+
+.delivery-gps-status p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.gps-success {
+  background: #f0fdf4;
+  border-color: #86efac;
+  color: #166534;
+}
+
+.gps-error {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #991b1b;
+}
+
+.gps-waiting {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: #1e40af;
+}
+
+.gps-idle {
+  background: #f9fafb;
+  border-color: #e5e7eb;
+  color: #4b5563;
+}
+
+/* =========================================
+   LIVE DELIVERY MAP
+========================================= */
+
+.delivery-live-map {
+  width: 100%;
+  min-width: 0;
+  margin-top: 18px;
+  padding: 18px;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  background: #fff;
+  overflow: hidden;
+}
+
+.delivery-live-map-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.delivery-live-map-header h3 {
+  margin: 0;
+  color: #202124;
+  font-size: 17px;
+}
+
+.delivery-live-map-header p {
+  margin: 6px 0 0;
+  color: #888;
+  font-size: 12px;
+}
+
+/* Map container */
+
+.delivery-map-stage {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: clamp(320px, 35vw, 480px);
+  min-height: 320px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #e8edf2;
+}
+
+/* Google Maps iframe */
+
+.delivery-map-stage iframe {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 100%;
+  min-height: 100%;
+  border: 0;
+  border-radius: 12px;
+}
+
+/* Pickup and drop-off details */
+
+.delivery-map-locations {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.delivery-map-location {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid #eee;
+  border-radius: 10px;
+  background: #fafafa;
+}
+
+.delivery-map-location strong {
+  display: block;
+  margin-bottom: 7px;
+  font-size: 12px;
+}
+
+.delivery-map-location p {
+  margin: 0;
+  color: #666;
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.delivery-map-pickup {
+  color: #e87500;
+}
+
+.delivery-map-dropoff {
+  color: #2563eb;
+}
+
+/* Current GPS location */
+
+.delivery-map-current-location {
+  margin: 12px 0;
+  color: #15803d;
+  font-size: 12px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* Navigation buttons */
+
+.delivery-map-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.delivery-map-button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 44px;
+  padding: 11px 18px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.delivery-map-button:hover {
+  transform: translateY(-2px);
+}
+
+.delivery-map-button-pickup {
+  border-color: #ff8200;
+  background: #fff8f0;
+  color: #c2410c;
+}
+
+.delivery-map-button-pickup:hover {
+  background: #ffedd5;
+}
+
+.delivery-map-button-dropoff {
+  border-color: #2563eb;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.delivery-map-button-dropoff:hover {
+  background: #dbeafe;
+}
+
+/* Map unavailable message */
+
+.delivery-map-unavailable {
+  min-height: 200px;
+  display: grid;
+  place-items: center;
+  padding: 25px;
+  border: 1px dashed #ddd;
+  border-radius: 10px;
+  background: #fafafa;
+  text-align: center;
+}
+
+.delivery-map-unavailable strong {
+  color: #333;
+  font-size: 14px;
+}
+
+.delivery-map-unavailable p {
+  max-width: 420px;
+  margin: 8px auto 0;
+  color: #888;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* Map responsive layout */
+
+@media (max-width: 900px) {
+  .delivery-map-stage {
+    height: 380px;
+  }
+}
+
+@media (max-width: 600px) {
+  .delivery-live-map {
+    padding: 13px;
+  }
+
+  .delivery-map-stage {
+    height: 280px;
+    min-height: 280px;
+  }
+
+  .delivery-map-locations {
+    grid-template-columns: 1fr;
+  }
+
+  .delivery-map-actions {
+    flex-direction: column;
+  }
+
+  .delivery-map-button {
+    width: 100%;
+  }
+}

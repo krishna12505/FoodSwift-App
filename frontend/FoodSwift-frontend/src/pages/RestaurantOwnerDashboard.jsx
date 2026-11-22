@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import "./RestaurantOwnerDashboard.css";
+import API_BASE_URL from "../config/api";
 
-const API_URL = "http://127.0.0.1:8000/api";
+const API_URL = API_BASE_URL;
 
 const NAVIGATION = [
   { id: "overview", label: "Overview", icon: "▦" },

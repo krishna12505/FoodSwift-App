@@ -583,3 +583,396 @@
     font-size: 18px;
   }
 }
+
+
+/* Customer live order tracking */
+
+.customer-live-tracking {
+  margin-top: 22px;
+  padding: 21px;
+  border: 1px solid #dce9f8;
+  border-radius: 14px;
+  background: #f8fbff;
+}
+
+.live-tracking-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 15px;
+  margin-bottom: 19px;
+}
+
+.live-tracking-eyebrow {
+  display: block;
+  margin-bottom: 7px;
+  color: #e96d18;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+}
+
+.live-tracking-heading h4 {
+  margin: 0 0 7px;
+  color: #25364b;
+  font-size: 17px;
+}
+
+.live-tracking-heading p {
+  margin: 0;
+  color: #788697;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.live-tracking-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  border-radius: 20px;
+  background: #e7f7ed;
+  color: #248449;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+}
+
+.live-tracking-pulse {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #28a65a;
+  box-shadow: 0 0 0 4px rgba(40, 166, 90, 0.12);
+  animation: tracking-pulse 1.5s infinite;
+}
+
+@keyframes tracking-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(40, 166, 90, 0.3);
+  }
+
+  70% {
+    box-shadow: 0 0 0 6px rgba(40, 166, 90, 0);
+  }
+
+  100% {
+    box-shadow: 0 0 0 0 rgba(40, 166, 90, 0);
+  }
+}
+
+/* Delivery partner details */
+
+.tracking-partner-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 12px;
+  border: 1px solid #e8eef5;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.tracking-partner-avatar {
+  width: 39px;
+  height: 39px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #fff0e2;
+  color: #e96d18;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.tracking-partner-info span {
+  display: block;
+  margin-bottom: 4px;
+  color: #8995a3;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.tracking-partner-info strong {
+  color: #29394d;
+  font-size: 13px;
+}
+
+/* Map */
+
+.customer-tracking-map {
+  width: 100%;
+  height: 330px;
+  overflow: hidden;
+  border: 1px solid #dce5ef;
+  border-radius: 12px;
+  background: #edf2f7;
+}
+
+.customer-tracking-map iframe {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border: 0;
+}
+
+.tracking-location-details {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 13px;
+  margin-top: 13px;
+}
+
+.tracking-location-details > div span {
+  display: block;
+  margin-bottom: 5px;
+  color: #8995a3;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.tracking-location-details > div strong {
+  color: #3c4c60;
+  font-size: 12px;
+}
+
+.tracking-map-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 14px;
+  border: 1px solid #d4e2f3;
+  border-radius: 9px;
+  background: #fff;
+  color: #245ba5;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background 0.2s ease;
+}
+
+.tracking-map-link:hover {
+  background: #eaf3ff;
+}
+
+.tracking-refresh-note {
+  margin: 13px 0 0;
+  color: #8995a3;
+  font-size: 11px;
+  text-align: center;
+}
+
+/* Waiting for first GPS update */
+
+.tracking-waiting-state {
+  padding: 35px 20px;
+  border: 1px dashed #d5e1ef;
+  border-radius: 11px;
+  background: #fff;
+  text-align: center;
+}
+
+.tracking-waiting-icon {
+  width: 48px;
+  height: 48px;
+  margin: 0 auto 13px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #edf4fc;
+  color: #3975b8;
+  font-size: 26px;
+}
+
+.tracking-waiting-state strong {
+  display: block;
+  color: #34465b;
+  font-size: 13px;
+}
+
+.tracking-waiting-state p {
+  max-width: 430px;
+  margin: 9px auto 0;
+  color: #8290a0;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+/* Other delivery states */
+
+.tracking-upcoming-message,
+.tracking-delivered-message {
+  margin-top: 17px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.tracking-upcoming-message {
+  border: 1px solid #f3dfc4;
+  background: #fff9ef;
+  color: #98621f;
+}
+
+.tracking-delivered-message {
+  border: 1px solid #cce8d3;
+  background: #f0fbf3;
+  color: #287441;
+  font-weight: 700;
+}
+
+.orders-inline-error {
+  max-width: 1200px;
+  margin: 0 auto 18px;
+  padding: 12px 15px;
+  border: 1px solid #f0caca;
+  border-radius: 10px;
+  background: #fff3f3;
+  color: #b72d2d;
+  font-size: 12px;
+}
+
+/* Responsive live tracking */
+
+@media (max-width: 600px) {
+  .customer-live-tracking {
+    padding: 15px 12px;
+  }
+
+  .live-tracking-heading {
+    gap: 8px;
+  }
+
+  .live-tracking-heading h4 {
+    font-size: 15px;
+  }
+
+  .live-tracking-heading p {
+    font-size: 11px;
+  }
+
+  .live-tracking-indicator {
+    padding: 6px 8px;
+    font-size: 9px;
+  }
+
+  .customer-tracking-map {
+    height: 260px;
+  }
+
+  .tracking-location-details {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .tracking-map-link {
+    width: 100%;
+  }
+
+  .tracking-waiting-state {
+    padding: 27px 13px;
+  }
+}
+
+
+/* Live route summary */
+
+.tracking-destination-info {
+  margin-bottom: 15px;
+  padding: 13px 15px;
+  border: 1px solid #e4edf7;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.tracking-destination-info span,
+.tracking-destination-map-label span {
+  display: block;
+  margin-bottom: 6px;
+  color: #8995a3;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+}
+
+.tracking-destination-info strong {
+  display: block;
+  color: #34465b;
+  font-size: 12px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.tracking-route-summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 13px;
+  padding: 13px;
+  border: 1px solid #e4edf7;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.tracking-route-origin,
+.tracking-route-destination {
+  color: #34465b;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.tracking-route-arrow {
+  color: #e96d18;
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.tracking-destination-map-label {
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border: 1px solid #e4edf7;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.tracking-destination-map-label strong {
+  color: #34465b;
+  font-size: 13px;
+}
+
+.live-tracking-indicator.waiting {
+  background: #fff4df;
+  color: #a36b18;
+}
+
+.live-tracking-indicator.waiting .live-tracking-pulse {
+  background: #d99a32;
+  box-shadow: 0 0 0 4px rgba(217, 154, 50, 0.12);
+  animation: none;
+}
+
+@media (max-width: 600px) {
+  .tracking-route-summary {
+    gap: 8px;
+    padding: 11px 8px;
+  }
+
+  .tracking-route-origin,
+  .tracking-route-destination {
+    font-size: 10px;
+  }
+
+  .tracking-route-arrow {
+    font-size: 16px;
+  }
+}

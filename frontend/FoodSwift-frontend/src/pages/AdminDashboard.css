@@ -170,6 +170,7 @@
   height: 8px;
   border-radius: 50%;
   background: #24ad76;
+  flex-shrink: 0;
 }
 
 .admin-welcome {
@@ -357,6 +358,186 @@
   cursor: pointer;
 }
 
+/* =====================================
+   ADMIN NOTIFICATIONS
+===================================== */
+
+.admin-notification-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.admin-notification-button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  background: #fff;
+  color: #374151;
+  font-size: 21px;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.admin-notification-button:hover {
+  background: #fff4e9;
+  border-color: #f58220;
+  color: #e87513;
+}
+
+.admin-notification-count {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 4px;
+  display: grid;
+  place-items: center;
+  border-radius: 20px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.admin-notification-dropdown {
+  position: absolute;
+  top: 52px;
+  right: 0;
+  width: 360px;
+  max-width: calc(100vw - 30px);
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  box-shadow: 0 12px 35px rgba(0, 0, 0, 0.15);
+  z-index: 2000;
+  overflow: hidden;
+}
+
+.admin-notification-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px;
+  border-bottom: 1px solid #eee;
+}
+
+.admin-notification-header strong {
+  font-size: 15px;
+}
+
+.admin-notification-header small {
+  display: block;
+  margin-top: 4px;
+  color: #777;
+  font-size: 11px;
+}
+
+.admin-notification-close {
+  border: 0;
+  background: transparent;
+  color: #777;
+  font-size: 23px;
+  cursor: pointer;
+}
+
+.admin-notification-list {
+  max-height: 380px;
+  overflow-y: auto;
+}
+
+.admin-notification-item {
+  padding: 15px;
+  border-bottom: 1px solid #f1f1f1;
+  background: #fff;
+}
+
+.admin-notification-item.unread {
+  background: #fff7ed;
+}
+
+.admin-notification-item p {
+  margin: 7px 0;
+  color: #555;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.admin-notification-item small {
+  color: #999;
+  font-size: 11px;
+}
+
+.admin-notification-item-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.admin-notification-item-top strong {
+  font-size: 13px;
+}
+
+.admin-notification-unread-dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #f58220;
+  margin-top: 5px;
+}
+
+.admin-notification-read-button {
+  border: 0;
+  background: transparent;
+  color: #e87513;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.admin-notification-read-button:hover {
+  text-decoration: underline;
+}
+
+.admin-notification-footer {
+  padding: 11px;
+  border-top: 1px solid #eee;
+  text-align: center;
+}
+
+.admin-notification-footer button {
+  border: 0;
+  background: transparent;
+  color: #e87513;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.admin-notification-footer button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.admin-notification-empty {
+  padding: 24px;
+  color: #777;
+  font-size: 13px;
+  text-align: center;
+}
+
+/* =====================================
+   RESPONSIVE DESIGN
+===================================== */
+
 @media (max-width: 1100px) {
   .admin-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -376,15 +557,6 @@
   .admin-brand {
     justify-content: center;
     padding: 0 0 28px;
-  }
-
-  .admin-brand > div,
-  .admin-nav-label,
-  .admin-navigation button:not(.active),
-  .admin-navigation button:not(.active) + button,
-  .admin-profile > div:last-child,
-  .admin-logout {
-    /* Sidebar is compact on mobile. */
   }
 
   .admin-brand > div,
@@ -420,8 +592,20 @@
     font-size: 21px;
   }
 
+  /* Keep notification bell visible on mobile */
   .admin-topbar-right {
+    display: flex;
+    gap: 0;
+  }
+
+  .admin-topbar-right > .admin-status-dot,
+  .admin-topbar-right > span:last-child {
     display: none;
+  }
+
+  .admin-notification-dropdown {
+    right: -5px;
+    width: 340px;
   }
 
   .admin-welcome {
@@ -450,5 +634,16 @@
 
   .admin-content-card {
     padding: 17px;
+  }
+}
+
+@media (max-width: 380px) {
+  .admin-notification-dropdown {
+    position: fixed;
+    top: 75px;
+    right: 12px;
+    left: 84px;
+    width: auto;
+    max-width: none;
   }
 }

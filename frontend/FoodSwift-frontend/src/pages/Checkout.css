@@ -583,3 +583,235 @@
     flex-direction: column;
   }
 }
+
+/* Coupon section */
+
+.checkout-coupon-section {
+  margin-top: 22px;
+  padding: 17px;
+  border: 1px solid #f0e4da;
+  border-radius: 13px;
+  background: #fffaf5;
+}
+
+.checkout-coupon-section h3 {
+  margin: 0 0 7px;
+  color: #282828;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.checkout-coupon-section > p {
+  margin: 0 0 14px;
+  color: #858585;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.checkout-coupon-form {
+  display: flex;
+  align-items: stretch;
+  gap: 9px;
+}
+
+.checkout-coupon-form input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 12px;
+  border: 1px solid #e8ded5;
+  border-radius: 9px;
+  outline: none;
+  background: #fff;
+  color: #292929;
+  font: inherit;
+  font-size: 13px;
+  text-transform: uppercase;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.checkout-coupon-form input:focus {
+  border-color: #f47721;
+  box-shadow: 0 0 0 3px rgba(244, 119, 33, 0.1);
+}
+
+.checkout-coupon-form input::placeholder {
+  color: #aaa;
+  text-transform: none;
+}
+
+.checkout-coupon-form button {
+  flex-shrink: 0;
+  min-width: 82px;
+  padding: 0 15px;
+  border: none;
+  border-radius: 9px;
+  background: #f47721;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.2s;
+}
+
+.checkout-coupon-form button:hover:not(:disabled) {
+  background: #df6414;
+  transform: translateY(-1px);
+}
+
+.checkout-coupon-form button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* Coupon success and error messages */
+
+.checkout-coupon-success {
+  margin-top: 12px;
+  padding: 11px 12px;
+  border: 1px solid #b9dfc4;
+  border-radius: 9px;
+  background: #effaf2;
+  color: #246b3b;
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.checkout-coupon-error {
+  margin-top: 12px;
+  padding: 11px 12px;
+  border: 1px solid #f0c5bf;
+  border-radius: 9px;
+  background: #fff1ef;
+  color: #a92f24;
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+/* Remove applied coupon */
+
+.checkout-remove-coupon-button {
+  display: inline-block;
+  margin-top: 9px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #d65335;
+  font-size: 12px;
+  font-weight: 800;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.checkout-remove-coupon-button:hover {
+  color: #a92f24;
+}
+
+/* Discount in order summary */
+
+.checkout-discount-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 15px;
+  color: #246b3b;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.checkout-discount-row span:last-child {
+  white-space: nowrap;
+  font-weight: 800;
+}
+
+/* Responsive coupon layout */
+
+@media (max-width: 380px) {
+  .checkout-coupon-section {
+    padding: 13px;
+  }
+
+  .checkout-coupon-form {
+    gap: 7px;
+  }
+
+  .checkout-coupon-form button {
+    min-width: 70px;
+    padding: 0 10px;
+  }
+}
+
+
+/* Available coupon list */
+.checkout-available-coupons {
+  display: grid;
+  gap: 10px;
+  margin: 16px 0;
+}
+
+.checkout-available-coupon {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px;
+  border: 1px dashed #f58220;
+  border-radius: 10px;
+  background: #fffaf5;
+}
+
+.checkout-available-coupon-info {
+  min-width: 0;
+}
+
+.checkout-available-coupon strong {
+  color: #252b36;
+  font-size: 14px;
+}
+
+.checkout-available-coupon p {
+  margin: 5px 0;
+  color: #e87513;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.checkout-available-coupon small {
+  display: inline-block;
+  color: #777;
+  font-size: 11px;
+}
+
+.checkout-available-coupon button {
+  flex-shrink: 0;
+  padding: 8px 15px;
+  border: none;
+  border-radius: 6px;
+  background: #f58220;
+  color: white;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.checkout-available-coupon button:hover:not(:disabled) {
+  background: #e87513;
+}
+
+.checkout-available-coupon button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+@media (max-width: 480px) {
+  .checkout-available-coupon {
+    align-items: flex-start;
+  }
+
+  .checkout-available-coupon button {
+    padding: 7px 11px;
+    font-size: 12px;
+  }
+}

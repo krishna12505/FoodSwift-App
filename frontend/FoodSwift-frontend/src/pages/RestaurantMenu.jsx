@@ -2,9 +2,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import "./RestaurantMenu.css";
+import API_BASE_URL from "../config/api";
 
-const API_URL =
-  import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
+
 
 function RestaurantMenu() {
   const [searchParams] = useSearchParams();
@@ -61,7 +61,7 @@ function RestaurantMenu() {
         items.map(async (item) => {
           try {
             const response = await fetch(
-              `${API_URL}/api/reviews/food/${item.id}/`,
+              `${API_BASE_URL}/reviews/food/${item.id}/`,
               { signal: controller.signal }
             );
 
@@ -105,7 +105,7 @@ function RestaurantMenu() {
         setError("");
 
         const response = await fetch(
-          `${API_URL}/api/menu/?restaurant=${encodeURIComponent(
+          `${API_BASE_URL}/menu/?restaurant=${encodeURIComponent(
             restaurantId
           )}`,
           { signal: controller.signal }
@@ -211,7 +211,7 @@ function RestaurantMenu() {
 
     try {
       const response = await fetch(
-        `${API_URL}/api/reviews/food/${foodItemId}/`,
+        `${API_BASE_URL}/reviews/food/${foodItemId}/`,
         {
           method: "POST",
           headers: {
@@ -250,7 +250,7 @@ function RestaurantMenu() {
       }));
 
       const ratingsResponse = await fetch(
-        `${API_URL}/api/reviews/food/${foodItemId}/`
+        `${API_BASE_URL}/reviews/food/${foodItemId}/`
       );
 
       if (ratingsResponse.ok) {

@@ -2,8 +2,9 @@
 import { useState } from "react";
 import { Link, useParams, useNavigate } from "react-router-dom";
 import "./ResetPassword.css";
+import API_BASE_URL from "../config/api";
 
-const API_URL = "http://127.0.0.1:8000/api/account";
+
 
 export default function ResetPassword() {
   const { uid, token } = useParams();
@@ -28,7 +29,7 @@ export default function ResetPassword() {
     setLoading(true);
 
     try {
-      const response = await fetch(`${API_URL}/reset-password/`, {
+      const response = await fetch(`${API_BASE_URL}/account/reset-password/`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

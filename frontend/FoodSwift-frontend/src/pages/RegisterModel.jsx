@@ -1,9 +1,7 @@
 import "./RegisterModel.css";
 import { useState } from "react";
+import API_BASE_URL from "../config/api";
 
-const API_URL = (
-    import.meta.env.VITE_API_URL || "http://127.0.0.1:8000"
-).replace(/\/+$/, "");
 
 function RegisterModel({ closeRegister, openLogin }) {
     const [showPassword, setShowPassword] = useState(false);
@@ -27,7 +25,7 @@ function RegisterModel({ closeRegister, openLogin }) {
 
         try {
             const response = await fetch(
-                `${API_URL}/api/account/register/`,
+                `${API_BASE_URL}/account/register/`,
                 {
                     method: "POST",
                     headers: {

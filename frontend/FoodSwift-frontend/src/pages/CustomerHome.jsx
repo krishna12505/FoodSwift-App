@@ -1,6 +1,7 @@
 import { useMemo, useState, useRef, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import "./CustomerHome.css";
+import API_BASE_URL from "../config/api";
 
 const categories = [
     {
@@ -73,7 +74,7 @@ function CustomerHome() {
                 setRestaurantError("");
 
                 const response = await fetch(
-                    "http://127.0.0.1:8000/api/restaurants/"
+                    `${API_BASE_URL}/restaurants/`
                 );
 
                 if (!response.ok) {

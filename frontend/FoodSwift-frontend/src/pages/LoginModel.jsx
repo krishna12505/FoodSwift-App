@@ -2,10 +2,9 @@
 import "./LoginModel.css";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
+import API_BASE_URL from "../config/api";
 
-const API_URL = (
-    import.meta.env.VITE_API_URL || "http://127.0.0.1:8000"
-).replace(/\/+$/, "") + "/api/account";
+const API_URL = `${API_BASE_URL}/account`;
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 

@@ -1,9 +1,10 @@
 import { useEffect, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import "./AdminDashboard.css";
+import AdminCoupons from "./AdminCoupons";
+import API_BASE_URL from "../config/api";
 
-const API_URL = "http://127.0.0.1:8000/api";
-
+const API_URL = API_BASE_URL;
 const navigation = [
   { id: "overview", label: "Overview", icon: "▦" },
   { id: "users", label: "Users", icon: "♙" },
@@ -11,6 +12,7 @@ const navigation = [
   { id: "orders", label: "Orders", icon: "▤" },
   { id: "reviews", label: "Reviews", icon: "☆" },
   { id: "reports", label: "Reports", icon: "▥" },
+  { id: "coupons", label: "Coupons", icon: "%" },
 ];
 
 const inputStyle = {
@@ -151,7 +153,12 @@ function AdminDashboard() {
   const [reportStartDate, setReportStartDate] = useState("");
   const [reportEndDate, setReportEndDate] = useState("");
 
-
+  // Admin Notifications
+  const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [notificationsLoading, setNotificationsLoading] = useState(false);
+  const [notificationError, setNotificationError] = useState("");
 
   const navigate = useNavigate();
 
@@ -169,6 +176,68 @@ function AdminDashboard() {
     setSelectedOrder(null);
     setActivePage(page);
   };
+  // ==========================================
+// ADMIN NOTIFICATIONS
+// ==========================================
+
+const fetchNotifications = useCallback(async () => {
+  const token = getToken();
+
+  if (!token) return;
+
+  try {
+    setNotificationsLoading(true);
+    setNotificationError("");
+
+    const response = await fetch(
+      `${API_URL}/reviews/admin/notifications/`,
+      {
+        method: "GET",
+        headers: getAuthHeaders(),
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error("Unable to load notifications.");
+    }
+
+    const data = await response.json();
+
+    setNotifications(data.notifications || []);
+    setUnreadCount(data.unread_count || 0);
+
+  } catch (error) {
+    console.error("Notification error:", error);
+    setNotificationError(error.message);
+  } finally {
+    setNotificationsLoading(false);
+  }
+}, [getToken, getAuthHeaders]);
+
+
+const markNotificationAsRead = async (notificationId) => {
+  try {
+    const response = await fetch(
+      `${API_URL}/reviews/admin/notifications/${notificationId}/read/`,
+      {
+        method: "POST",
+        headers: getAuthHeaders(),
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error("Unable to mark notification as read.");
+    }
+
+    await fetchNotifications();
+
+  } catch (error) {
+    console.error("Mark notification error:", error);
+    setNotificationError(error.message);
+  }
+};
+
+
 
   // Dashboard statistics
   useEffect(() => {
@@ -215,6 +284,22 @@ function AdminDashboard() {
       active = false;
     };
   }, [navigate, getToken, getAuthHeaders]);
+
+  // ==========================================
+  // ADMIN NOTIFICATION AUTO REFRESH
+  // ==========================================
+
+  useEffect(() => {
+    if (!getToken()) return;
+
+    fetchNotifications();
+
+    const interval = setInterval(() => {
+      fetchNotifications();
+    }, 10000);
+
+    return () => clearInterval(interval);
+  }, [getToken, fetchNotifications]);
 
   // Registered users
   const fetchUsers = useCallback(async () => {
@@ -1004,10 +1089,137 @@ function AdminDashboard() {
             <span className="admin-breadcrumb">FoodSwift / Admin</span>
             <h1>{pageTitle}</h1>
           </div>
+
+
           <div className="admin-topbar-right">
-            <span className="admin-status-dot" />
+            <div className="admin-notification-wrapper">
+              <button
+                type="button"
+                className="admin-notification-button"
+                onClick={() => setShowNotifications((previous) => !previous)}
+                aria-label={`Notifications. ${unreadCount} unread`}
+                aria-expanded={showNotifications}
+              >
+                <span>♧</span>
+
+                {unreadCount > 0 && (
+                  <span className="admin-notification-count">
+                    {unreadCount > 99 ? "99+" : unreadCount}
+                  </span>
+                )}
+              </button>
+
+              {showNotifications && (
+                <div className="admin-notification-dropdown">
+                  <div className="admin-notification-header">
+                    <div>
+                      <strong>Notifications</strong>
+                      <small>{unreadCount} unread notifications</small>
+                    </div>
+
+                    <button
+                      type="button"
+                      className="admin-notification-close"
+                      onClick={() => setShowNotifications(false)}
+                      aria-label="Close notifications"
+                    >
+                      ×
+                    </button>
+                  </div>
+
+                  <div className="admin-notification-list">
+                    {notificationsLoading && notifications.length === 0 && (
+                      <div className="admin-notification-empty">
+                        Loading notifications...
+                      </div>
+                    )}
+
+                    {notificationError && (
+                      <div className="admin-notification-empty" role="alert">
+                        {notificationError}
+                      </div>
+                    )}
+
+                    {!notificationsLoading &&
+                      !notificationError &&
+                      notifications.length === 0 && (
+                        <div className="admin-notification-empty">
+                          No notifications yet.
+                        </div>
+                      )}
+
+                    {notifications.map((notification) => (
+                      <div
+                        key={notification.id}
+                        className={`admin-notification-item ${
+                          notification.is_read ? "" : "unread"
+                        }`}
+                      >
+                        <div className="admin-notification-item-top">
+                          <strong>{notification.title}</strong>
+
+                          {!notification.is_read && (
+                            <span className="admin-notification-unread-dot" />
+                          )}
+                        </div>
+
+                        <p>{notification.message}</p>
+
+                        {notification.customer_name && (
+                          <p>Customer: {notification.customer_name}</p>
+                        )}
+
+                        {notification.rating != null && (
+                          <p>Rating: {notification.rating}/5</p>
+                        )}
+
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            gap: 8,
+                            marginTop: 9,
+                          }}
+                        >
+                          <small>{formatDate(notification.created_at)}</small>
+
+                          {!notification.is_read && (
+                            <button
+                              type="button"
+                              className="admin-notification-read-button"
+                              onClick={() =>
+                                markNotificationAsRead(notification.id)
+                              }
+                            >
+                              Mark as read
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="admin-notification-footer">
+                    <button
+                      type="button"
+                      onClick={fetchNotifications}
+                      disabled={notificationsLoading}
+                    >
+                      {notificationsLoading
+                        ? "Refreshing..."
+                        : "Refresh Notifications"}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <span className="admin-status-dot"></span>
             <span>Management Portal</span>
           </div>
+
+
         </header>
 
         {/* Overview */}
@@ -2209,6 +2421,11 @@ function AdminDashboard() {
               </>
             )}
           </section>
+        )}
+
+        {/* Coupons details modal */}
+        {activePage === "coupons" && (
+          <AdminCoupons getAuthHeaders={getAuthHeaders} />
         )}
 
 

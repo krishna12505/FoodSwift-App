@@ -2,9 +2,8 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import "./Chatbot.css";
-
-const API_URL =
-    import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
+import API_BASE_URL from "../config/api";
+const API_URL = API_BASE_URL;
 
 const CART_KEY = "foodswiftCart";
 
@@ -596,7 +595,7 @@ function Chatbot() {
         }
 
         const response = await fetch(
-            `${API_URL}/api/orders/`,
+            `${API_URL}/orders/`,
             {
                 method: "GET",
                 headers: {
@@ -888,7 +887,7 @@ function Chatbot() {
 
         try {
             const response = await fetch(
-                `${API_URL}/api/chatbot/message/`,
+                `${API_URL}/chatbot/message/`,
                 {
                     method: "POST",
                     headers: {

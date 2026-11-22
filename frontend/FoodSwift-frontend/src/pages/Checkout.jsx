@@ -2,9 +2,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import "./Checkout.css";
+import API_BASE_URL from "../config/api";
 
-const API_URL = "http://127.0.0.1:8000";
-const ACCOUNT_API = `${API_URL}/api/account`;
+const ACCOUNT_API = `${API_BASE_URL}/account`;
+const ORDERS_API = `${API_BASE_URL}/orders`;
 const CART_KEY = "foodswiftCart";
 
 const emptyAddressForm = {
@@ -49,7 +50,12 @@ function getErrorMessage(data) {
 
   return Object.entries(data)
     .map(([field, errors]) => {
-      const message = Array.isArray(errors) ? errors.join(" ") : String(errors);
+      const message = Array.isArray(errors)
+        ? errors.join(" ")
+        : typeof errors === "string"
+          ? errors
+          : JSON.stringify(errors);
+
       return `${field.replaceAll("_", " ")}: ${message}`;
     })
     .join(" ");
@@ -66,6 +72,17 @@ function Checkout() {
   const [paymentOutcome, setPaymentOutcome] = useState("success");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+
+  // Coupon state
+  const [couponCode, setCouponCode] = useState("");
+  const [appliedCoupon, setAppliedCoupon] = useState(null);
+  const [couponLoading, setCouponLoading] = useState(false);
+  const [couponMessage, setCouponMessage] = useState("");
+  const [couponError, setCouponError] = useState("");
+
+  // Available coupon state
+  const [availableCoupons, setAvailableCoupons] = useState([]);
+  const [loadingCoupons, setLoadingCoupons] = useState(false);
 
   // Saved address state
   const [savedAddresses, setSavedAddresses] = useState([]);
@@ -89,8 +106,25 @@ function Checkout() {
   );
 
   const deliveryFee = cart.items.length ? 40 : 0;
-  const total = subtotal + deliveryFee;
 
+  // Use server-calculated amounts after successful coupon validation.
+  const displayedSubtotal = appliedCoupon
+    ? Number(appliedCoupon.subtotal)
+    : subtotal;
+
+  const displayedDeliveryFee = appliedCoupon
+    ? Number(appliedCoupon.delivery_fee)
+    : deliveryFee;
+
+  const discountAmount = appliedCoupon
+    ? Number(appliedCoupon.discount_amount)
+    : 0;
+
+  const total = appliedCoupon
+    ? Number(appliedCoupon.total_amount)
+    : subtotal + deliveryFee;
+
+  // Load saved delivery addresses.
   const loadSavedAddresses = useCallback(async () => {
     const token = localStorage.getItem("accessToken");
 
@@ -118,10 +152,12 @@ function Checkout() {
       const results = Array.isArray(data) ? data : data?.results || [];
       setSavedAddresses(results);
 
-      // Automatically select the default address when available.
       if (results.length > 0) {
         setSelectedAddressId((currentId) => {
-          if (currentId && results.some((item) => String(item.id) === currentId)) {
+          if (
+            currentId &&
+            results.some((item) => String(item.id) === currentId)
+          ) {
             return currentId;
           }
 
@@ -136,16 +172,129 @@ function Checkout() {
       }
     } catch (err) {
       setAddressMessage(
-        err.message || "Unable to load saved addresses. You can enter your address manually."
+        err.message ||
+          "Unable to load saved addresses. You can enter your address manually."
       );
     } finally {
       setLoadingAddresses(false);
     }
   }, []);
 
+  // Load coupons available to the logged-in customer.
+  const loadAvailableCoupons = useCallback(async () => {
+    const token = localStorage.getItem("accessToken");
+
+    if (!token) {
+      setAvailableCoupons([]);
+      return;
+    }
+
+    setLoadingCoupons(true);
+
+    try {
+      const response = await fetch(`${ORDERS_API}/coupons/`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      const data = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        throw new Error(getErrorMessage(data));
+      }
+
+      setAvailableCoupons(
+        Array.isArray(data?.coupons) ? data.coupons : []
+      );
+    } catch (err) {
+      console.error("Unable to load available coupons:", err);
+      setAvailableCoupons([]);
+    } finally {
+      setLoadingCoupons(false);
+    }
+  }, []);
+
   useEffect(() => {
     loadSavedAddresses();
   }, [loadSavedAddresses]);
+
+  useEffect(() => {
+    loadAvailableCoupons();
+  }, [loadAvailableCoupons]);
+
+  // Apply a coupon using the backend validation API.
+  // Accepts a code argument so coupon-list buttons can apply directly.
+  async function applyCoupon(codeToApply = couponCode) {
+    setCouponMessage("");
+    setCouponError("");
+
+    const normalizedCode = String(codeToApply || "").trim().toUpperCase();
+
+    if (!normalizedCode) {
+      setCouponError("Please enter a coupon code.");
+      return;
+    }
+
+    if (!cart.restaurantId || !cart.items.length) {
+      setCouponError(
+        "Your cart is empty or restaurant information is missing."
+      );
+      return;
+    }
+
+    const token = localStorage.getItem("accessToken");
+
+    if (!token) {
+      setCouponError("Please log in before applying a coupon.");
+      return;
+    }
+
+    setCouponLoading(true);
+    setAppliedCoupon(null);
+
+    try {
+      const response = await fetch(`${ORDERS_API}/coupons/validate/`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          restaurant: Number(cart.restaurantId),
+          items: cart.items.map((item) => ({
+            menu_item: Number(item.id),
+            quantity: Number(item.quantity),
+          })),
+          coupon_code: normalizedCode,
+        }),
+      });
+
+      const data = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        throw new Error(getErrorMessage(data));
+      }
+
+      setAppliedCoupon(data);
+      setCouponCode(data.coupon_code || normalizedCode);
+      setCouponMessage(
+        `Coupon ${data.coupon_code || normalizedCode} applied successfully!`
+      );
+    } catch (err) {
+      setAppliedCoupon(null);
+      setCouponError(err.message || "Unable to apply this coupon.");
+    } finally {
+      setCouponLoading(false);
+    }
+  }
+
+  function removeCoupon() {
+    setAppliedCoupon(null);
+    setCouponCode("");
+    setCouponMessage("");
+    setCouponError("");
+  }
 
   function handleSelectAddress(event) {
     const id = event.target.value;
@@ -199,8 +348,7 @@ function Checkout() {
     setError("");
   }
 
-  async function saveNewAddress(event) {
-    event.preventDefault();
+  async function saveNewAddress() {
     setAddressMessage("");
     setError("");
 
@@ -305,46 +453,36 @@ function Checkout() {
 
     try {
       // Step 1: Create the order in Django.
-      const response = await fetch(`${API_URL}/api/orders/`, {
+      const orderPayload = {
+        restaurant: Number(cart.restaurantId),
+        items: cart.items.map((item) => ({
+          menu_item: Number(item.id),
+          quantity: Number(item.quantity),
+        })),
+        delivery_address: address.trim(),
+        customer_phone: phone.trim(),
+        payment_method: paymentMethod,
+        notes: notes.trim(),
+      };
+
+      // Send coupon only after successful validation.
+      if (appliedCoupon) {
+        orderPayload.coupon_code = appliedCoupon.coupon_code;
+      }
+
+      const response = await fetch(`${ORDERS_API}/`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({
-          restaurant: Number(cart.restaurantId),
-          items: cart.items.map((item) => ({
-            menu_item: Number(item.id),
-            quantity: Number(item.quantity),
-          })),
-          delivery_address: address.trim(),
-          customer_phone: phone.trim(),
-          payment_method: paymentMethod,
-          notes: notes.trim(),
-        }),
+        body: JSON.stringify(orderPayload),
       });
 
       const order = await response.json().catch(() => ({}));
 
       if (!response.ok) {
-        const message =
-          typeof order === "object" && order !== null
-            ? Object.entries(order)
-                .map(([key, value]) => {
-                  const detail = Array.isArray(value)
-                    ? value.join(" ")
-                    : typeof value === "string"
-                      ? value
-                      : JSON.stringify(value);
-
-                  return `${key}: ${detail}`;
-                })
-                .join(" ")
-            : "";
-
-        throw new Error(
-          message || "Unable to place your order. Please try again."
-        );
+        throw new Error(getErrorMessage(order));
       }
 
       if (!order.id) {
@@ -360,7 +498,7 @@ function Checkout() {
       if (paymentMethod === "mock") {
         try {
           const paymentResponse = await fetch(
-            `${API_URL}/api/orders/${order.id}/mock-payment/`,
+            `${ORDERS_API}/${order.id}/mock-payment/`,
             {
               method: "POST",
               headers: {
@@ -400,7 +538,6 @@ function Checkout() {
           });
           return;
         } catch {
-          // The order exists even if the payment request cannot connect.
           navigate("/my-orders", {
             state: {
               orderPlaced: true,
@@ -413,7 +550,7 @@ function Checkout() {
         }
       }
 
-      // Step 3: COD order. Payment remains pending until cash is collected.
+      // Step 3: COD order.
       navigate("/my-orders", {
         state: {
           orderPlaced: true,
@@ -523,7 +660,9 @@ function Checkout() {
                 }
               }}
             >
-              {showAddressForm ? "Cancel adding address" : "+ Save a new address"}
+              {showAddressForm
+                ? "Cancel adding address"
+                : "+ Save a new address"}
             </button>
           </div>
 
@@ -665,21 +804,10 @@ function Checkout() {
                 type="button"
                 className="checkout-primary-button checkout-save-new-address-button"
                 disabled={savingAddress}
-                onClick={(event) => {
-                  const form = event.currentTarget.closest(
-                    ".checkout-new-address-form"
-                  )?.querySelector("form");
-                  if (form) form.requestSubmit();
-                }}
+                onClick={saveNewAddress}
               >
                 {savingAddress ? "Saving address..." : "Save address"}
               </button>
-
-              <form onSubmit={saveNewAddress} className="checkout-address-submit-form">
-                <button type="submit" className="checkout-primary-button" disabled={savingAddress}>
-                  {savingAddress ? "Saving address..." : "Confirm and save address"}
-                </button>
-              </form>
             </div>
           )}
 
@@ -804,7 +932,7 @@ function Checkout() {
           <button
             type="submit"
             className="checkout-primary-button checkout-place-button"
-            disabled={submitting}
+            disabled={submitting || couponLoading}
           >
             {submitting
               ? "Processing your order..."
@@ -849,14 +977,146 @@ function Checkout() {
             ))}
           </div>
 
-          <div className="checkout-price-row">
-            <span>Item subtotal</span>
-            <span>₹{subtotal.toFixed(2)}</span>
+          {/* Coupon section */}
+          <div className="checkout-coupon-section">
+            <h3>Apply coupon</h3>
+            <p>Choose an available offer or enter a coupon code.</p>
+
+            {/* Available coupons from the backend */}
+            <div className="checkout-available-coupons">
+              {loadingCoupons ? (
+                <p className="checkout-address-hint">
+                  Loading available coupons...
+                </p>
+              ) : availableCoupons.length > 0 ? (
+                availableCoupons.map((coupon) => (
+                  <div
+                    className="checkout-available-coupon"
+                    key={coupon.id}
+                  >
+                    <div className="checkout-available-coupon-info">
+                      <strong>{coupon.code}</strong>
+
+                      <p>
+                        {coupon.discount_type === "percentage"
+                          ? `${Number(coupon.discount_value)}% OFF`
+                          : `₹${Number(coupon.discount_value).toFixed(2)} OFF`}
+                      </p>
+
+                      <small>
+                        Minimum order: ₹
+                        {Number(coupon.minimum_order_amount).toFixed(2)}
+                      </small>
+
+                      {coupon.maximum_discount &&
+                        coupon.discount_type === "percentage" && (
+                          <small>
+                            {" "}
+                            · Maximum discount: ₹
+                            {Number(coupon.maximum_discount).toFixed(2)}
+                          </small>
+                        )}
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={
+                        couponLoading ||
+                        appliedCoupon?.coupon_code === coupon.code
+                      }
+                      onClick={() => {
+                        setCouponCode(coupon.code);
+                        applyCoupon(coupon.code);
+                      }}
+                    >
+                      {appliedCoupon?.coupon_code === coupon.code
+                        ? "Applied"
+                        : "Apply"}
+                    </button>
+                  </div>
+                ))
+              ) : (
+                <p className="checkout-address-hint">
+                  No available coupons right now.
+                </p>
+              )}
+            </div>
+
+            {/* Manual coupon entry */}
+            <div className="checkout-coupon-form">
+              <input
+                type="text"
+                value={couponCode}
+                onChange={(event) => {
+                  const newCode = event.target.value.toUpperCase();
+                  setCouponCode(newCode);
+
+                  if (
+                    appliedCoupon &&
+                    newCode.trim() !==
+                      appliedCoupon.coupon_code.toUpperCase()
+                  ) {
+                    setAppliedCoupon(null);
+                    setCouponMessage("");
+                  }
+
+                  setCouponError("");
+                }}
+                placeholder="Enter coupon code"
+                maxLength={30}
+                disabled={couponLoading}
+                aria-label="Coupon code"
+              />
+
+              <button
+                type="button"
+                onClick={() => applyCoupon()}
+                disabled={couponLoading || !couponCode.trim()}
+              >
+                {couponLoading ? "Checking..." : "Apply"}
+              </button>
+            </div>
+
+            {couponMessage && (
+              <div className="checkout-coupon-success" role="status">
+                {couponMessage}
+              </div>
+            )}
+
+            {couponError && (
+              <div className="checkout-coupon-error" role="alert">
+                {couponError}
+              </div>
+            )}
+
+            {appliedCoupon && (
+              <button
+                type="button"
+                className="checkout-remove-coupon-button"
+                onClick={removeCoupon}
+              >
+                Remove coupon
+              </button>
+            )}
           </div>
 
           <div className="checkout-price-row">
+            <span>Item subtotal</span>
+            <span>₹{displayedSubtotal.toFixed(2)}</span>
+          </div>
+
+          {appliedCoupon && (
+            <div className="checkout-price-row checkout-discount-row">
+              <span>
+                Coupon discount ({appliedCoupon.coupon_code})
+              </span>
+              <strong>-₹{discountAmount.toFixed(2)}</strong>
+            </div>
+          )}
+
+          <div className="checkout-price-row">
             <span>Delivery fee</span>
-            <span>₹{deliveryFee.toFixed(2)}</span>
+            <span>₹{displayedDeliveryFee.toFixed(2)}</span>
           </div>
 
           <div className="checkout-total-row">

@@ -2,9 +2,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import "./Cart.css";
+import API_BASE_URL from "../config/api";
 
 const CART_KEY = "foodswiftCart";
-const API_URL = "http://127.0.0.1:8000";
+const API_URL = API_BASE_URL.replace(/\/api$/, "");
 
 function readCart() {
   try {

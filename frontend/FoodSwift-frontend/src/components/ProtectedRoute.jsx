@@ -1,9 +1,9 @@
 
 import { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
+import API_BASE_URL from "../config/api";
 
-const API_URL = "http://127.0.0.1:8000/api";
-
+const API_URL = API_BASE_URL;
 export default function ProtectedRoute({ children, allowedRole }) {
   const [checking, setChecking] = useState(true);
   const [authorized, setAuthorized] = useState(false);

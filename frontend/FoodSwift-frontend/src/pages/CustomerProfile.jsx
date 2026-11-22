@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import "./CustomerProfile.css";
+import API_BASE_URL from "../config/api";
 
-const API_URL = "https://foodswift-app.onrender.com";
+
 
 function CustomerProfile() {
   const navigate = useNavigate();
@@ -40,7 +41,7 @@ function CustomerProfile() {
       }
 
       try {
-        const response = await fetch(`${API_URL}/api/account/profile/`, {
+        const response = await fetch(`${API_BASE_URL}/account/profile/`, {
           headers: {
             Authorization: `Bearer ${token}`,
           },
@@ -88,7 +89,7 @@ function CustomerProfile() {
     setSaving(true);
 
     try {
-      const response = await fetch(`${API_URL}/api/account/profile/`, {
+      const response = await fetch(`${API_BASE_URL}/account/profile/`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
@@ -162,7 +163,7 @@ function CustomerProfile() {
 
     try {
       const response = await fetch(
-        `${API_URL}/api/account/change-password/`,
+        `${API_BASE_URL}/account/change-password/`,
         {
           method: "POST",
           headers: {
