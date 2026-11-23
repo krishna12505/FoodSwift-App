@@ -33,3 +33,5 @@ Thumbs.db
 backend/spice_garden_backup.json
 # Collected Django static files
 backend/staticfiles/
+# Production database backup
+foodswift_production_backup.sql
