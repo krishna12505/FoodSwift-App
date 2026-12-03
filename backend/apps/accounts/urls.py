@@ -14,6 +14,7 @@ from .views import (
     SavedAddressListCreateView,
     SavedAddressDetailView,
     GoogleLoginView,
+    DeleteAccountView,
     #LoginVerifyView
 )
 
@@ -73,5 +74,11 @@ urlpatterns = [
     ),
 
     path("google/", GoogleLoginView.as_view(), name="google-login"),
+
+    path(
+    "delete-account/",
+    DeleteAccountView.as_view(),
+    name="delete-account",
+    ),
 
 ]

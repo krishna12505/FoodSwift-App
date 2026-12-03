@@ -3,7 +3,22 @@ import { useNavigate } from "react-router-dom";
 import "./AdminDashboard.css";
 import AdminCoupons from "./AdminCoupons";
 import API_BASE_URL from "../config/api";
-
+import * as XLSX from "xlsx";
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  LineChart,
+  Line,
+  PieChart,
+  Pie,
+  Cell,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
+} from "recharts";
 const API_URL = API_BASE_URL;
 const navigation = [
   { id: "overview", label: "Overview", icon: "▦" },
@@ -94,12 +109,42 @@ const initialRestaurantForm = {
   is_active: false,
 };
 
+const downloadExcel = (data, sheetName, fileName) => {
+  if (!data || data.length === 0) {
+    window.alert("No data available to export.");
+    return;
+  }
+
+  const worksheet = XLSX.utils.json_to_sheet(data);
+  const workbook = XLSX.utils.book_new();
+
+  XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
+
+  XLSX.writeFile(workbook, fileName);
+};
+
 function AdminDashboard() {
   const [activePage, setActivePage] = useState("overview");
 
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  const [visualDashboard, setVisualDashboard] = useState({
+  users: false,
+  orders: false,
+  restaurants: false,
+  reviews: false,
+  reports: false,
+  });
+
+  const toggleVisualDashboard = (section) => {
+  setVisualDashboard((prev) => ({
+    ...prev,
+    [section]: !prev[section],
+  }));
+  };
+
 
   const [users, setUsers] = useState([]);
   const [usersLoading, setUsersLoading] = useState(false);
@@ -124,6 +169,7 @@ function AdminDashboard() {
   const [restaurantOwners, setRestaurantOwners] = useState([]);
   const [ownersLoading, setOwnersLoading] = useState(false);
   const [verifyingRestaurantId, setVerifyingRestaurantId] = useState(null);
+  const [restaurantOrderPeriod, setRestaurantOrderPeriod] = useState("week");
 
   // Orders
   const [orders, setOrders] = useState([]);
@@ -133,6 +179,7 @@ function AdminDashboard() {
   const [orderStatusFilter, setOrderStatusFilter] = useState("all");
   const [paymentStatusFilter, setPaymentStatusFilter] = useState("all");
   const [selectedOrder, setSelectedOrder] = useState(null);
+  const [ordersExporting, setOrdersExporting] = useState(false);
 
   // Reviews
   const [reviews, setReviews] = useState([]);
@@ -368,7 +415,7 @@ const markNotificationAsRead = async (notificationId) => {
       }
 
       const data = await response.json();
-      
+
       const restaurantList = Array.isArray(data)
         ? data
         : Array.isArray(data.results)
@@ -391,7 +438,7 @@ const markNotificationAsRead = async (notificationId) => {
   }, [activePage, fetchRestaurants]);
 
   // Load registered restaurant owners for the form
-  
+
     const fetchRestaurantOwners = useCallback(async () => {
       setOwnersLoading(true);
       setRestaurantFormError("");
@@ -544,9 +591,9 @@ const markNotificationAsRead = async (notificationId) => {
     }
   };
 
-  
+
   // Admin: approve, reject, or request more information
-  
+
   // Admin: approve, reject, or request more information
   const handleRestaurantVerification = async (restaurant, newStatus) => {
     let notes = "";
@@ -686,11 +733,155 @@ const markNotificationAsRead = async (notificationId) => {
     }
   }, [getToken, getAuthHeaders, navigate]);
 
-  useEffect(() => {
-    if (activePage === "orders") fetchOrders();
-  }, [activePage, fetchOrders]);
+ useEffect(() => {
+  if (
+    activePage === "orders" ||
+    (activePage === "restaurants" && visualDashboard.restaurants)
+  ) {
+    fetchOrders();
+  }
+}, [activePage, visualDashboard.restaurants, fetchOrders]);
 
-  
+
+// Export all admin orders to Excel
+const handleExportOrdersExcel = async () => {
+  if (!getToken()) {
+    navigate("/", { replace: true });
+    return;
+  }
+
+  try {
+    setOrdersExporting(true);
+    setOrdersError("");
+
+    const response = await fetch(
+      `${API_URL}/orders/admin/orders/export-excel/`,
+      {
+        method: "GET",
+        headers: getAuthHeaders(),
+      }
+    );
+
+    if (response.status === 401 || response.status === 403) {
+      throw new Error("Admin access denied. Please sign in again.");
+    }
+
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(
+        data.detail || `Excel export failed (${response.status}).`
+      );
+    }
+
+    const blob = await response.blob();
+
+    if (!blob.size) {
+      throw new Error("The Excel file is empty.");
+    }
+
+    const downloadUrl = window.URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = downloadUrl;
+    link.download = "FoodSwift_Orders.xlsx";
+
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    setTimeout(() => {
+              window.URL.revokeObjectURL(downloadUrl);
+            }, 1000);
+
+  } catch (err) {
+    console.error("Excel export error:", err);
+    setOrdersError(err.message || "Unable to export orders.");
+  } finally {
+    setOrdersExporting(false);
+  }
+};
+
+// Export all registered users to Excel
+const handleExportUsersExcel = () => {
+  try {
+    const exportData = users.map((user) => ({
+      "User ID": user.id,
+      "Name": user.name || "",
+      "Email": user.email || "",
+      "Role": formatLabel(user.role),
+      "Status": user.is_active ? "Active" : "Inactive",
+    }));
+
+    downloadExcel(
+      exportData,
+      "Users",
+      "FoodSwift_Users.xlsx"
+    );
+  } catch (error) {
+    console.error("User Excel export error:", error);
+    window.alert("Unable to export users.");
+  }
+};
+
+// Export all restaurants to Excel
+const handleExportRestaurantsExcel = () => {
+  try {
+    const exportData = restaurants.map((restaurant) => ({
+      "Restaurant ID": restaurant.id,
+      "Restaurant Name": restaurant.name || "",
+      "Description": restaurant.description || "",
+      "Owner Name": restaurant.owner?.name || "",
+      "Owner Email": restaurant.owner?.email || "",
+      "Cuisine": restaurant.cuisine || "",
+      "City": restaurant.city || "",
+      "Address": restaurant.address || "",
+      "Phone": restaurant.phone || "",
+      "Opening Time": restaurant.opening_time || "",
+      "Closing Time": restaurant.closing_time || "",
+      "Open Status": restaurant.is_open ? "Open" : "Closed",
+      "Active Status": restaurant.is_active ? "Active" : "Inactive",
+      "Verification Status": restaurant.verification_status || "pending",
+      "Verified At": restaurant.verified_at || "",
+      "Verification Notes": restaurant.verification_notes || "",
+    }));
+
+    downloadExcel(
+      exportData,
+      "Restaurants",
+      "FoodSwift_Restaurants.xlsx"
+    );
+  } catch (error) {
+    console.error("Restaurant Excel export error:", error);
+    window.alert("Unable to export restaurants.");
+  }
+};
+
+// Export all customer reviews to Excel
+const handleExportReviewsExcel = () => {
+  try {
+    const exportData = reviews.map((review) => ({
+      "Review ID": review.id,
+      "Customer Name": review.customer_name || "Customer",
+      "Customer ID": review.customer ?? "",
+      "Customer Email": review.customer_email || "",
+      "Food Item": review.food_item_name || "",
+      "Food Item ID": review.food_item ?? "",
+      "Rating": review.rating,
+      "Comment": review.review || "",
+      "Review Date": review.created_at || "",
+    }));
+
+    downloadExcel(
+      exportData,
+      "Reviews",
+      "FoodSwift_Reviews.xlsx"
+    );
+  } catch (error) {
+    console.error("Review Excel export error:", error);
+    window.alert("Unable to export reviews.");
+  }
+};
+
   // Admin: fetch all food reviews
   const fetchReviews = useCallback(async () => {
     setReviewsLoading(true);
@@ -736,7 +927,7 @@ const markNotificationAsRead = async (notificationId) => {
     }
   }, [activePage, fetchReviews]);
 
-  
+
   // Admin: fetch order reports
   const fetchReports = useCallback(async () => {
     setReportsLoading(true);
@@ -796,11 +987,15 @@ const markNotificationAsRead = async (notificationId) => {
   ]);
 
   // Load reports when the Reports page is opened
-  useEffect(() => {
-    if (activePage === "reports") {
-      fetchReports();
-    }
-  }, [activePage, fetchReports]);
+ // Load reports when Reports page or Restaurants Visual Dashboard opens
+useEffect(() => {
+  if (
+    activePage === "reports" ||
+    (activePage === "restaurants" && visualDashboard.restaurants)
+  ) {
+    fetchReports();
+  }
+}, [activePage, visualDashboard.restaurants, fetchReports]);
 
 
   // Admin: delete a review
@@ -884,7 +1079,38 @@ const markNotificationAsRead = async (notificationId) => {
     );
   });
 
-  
+  const userRoleChartData = [
+  {
+    name: "Customers",
+    value: users.filter((user) => user.role === "customer").length,
+  },
+  {
+    name: "Restaurant Owners",
+    value: users.filter((user) => user.role === "restaurant_owner").length,
+  },
+  {
+    name: "Delivery Partners",
+    value: users.filter((user) => user.role === "delivery_partner").length,
+  },
+];
+
+const userStatusChartData = [
+    {
+      name: "Active",
+      value: users.filter((user) => user.is_active).length,
+    },
+    {
+      name: "Inactive",
+      value: users.filter((user) => !user.is_active).length,
+    },
+  ];
+
+const totalActiveUsers = userStatusChartData[0].value;
+const totalInactiveUsers = userStatusChartData[1].value;
+
+const USER_CHART_COLORS = ["#f97316", "#3b82f6", "#22c55e"];
+
+
   const filteredRestaurants = restaurants.filter((restaurant) => {
     const search = restaurantSearch.trim().toLowerCase();
 
@@ -910,6 +1136,125 @@ const markNotificationAsRead = async (notificationId) => {
     return matchesSearch && matchesStatus && matchesVerification;
   });
 
+  const restaurantStatusChartData = [
+  {
+    name: "Active",
+    value: restaurants.filter((r) => r.is_active).length,
+  },
+  {
+    name: "Inactive",
+    value: restaurants.filter((r) => !r.is_active).length,
+  },
+];
+
+const restaurantOpenChartData = [
+  {
+    name: "Open",
+    value: restaurants.filter((r) => r.is_open).length,
+  },
+  {
+    name: "Closed",
+    value: restaurants.filter((r) => !r.is_open).length,
+  },
+];
+
+const restaurantVerificationChartData = [
+  {
+    name: "Pending",
+    value: restaurants.filter(
+      (r) => (r.verification_status || "pending") === "pending"
+    ).length,
+  },
+  {
+    name: "Approved",
+    value: restaurants.filter(
+      (r) => r.verification_status === "approved"
+    ).length,
+  },
+  {
+    name: "Rejected",
+    value: restaurants.filter(
+      (r) => r.verification_status === "rejected"
+    ).length,
+  },
+  {
+    name: "Needs Info",
+    value: restaurants.filter(
+      (r) => r.verification_status === "needs_info"
+    ).length,
+  },
+];
+
+const RESTAURANT_CHART_COLORS = [
+  "#f97316",
+  "#3b82f6",
+  "#22c55e",
+  "#ef4444",
+];
+
+// Top 5 restaurants by orders (weekly/monthly)
+
+// Top 5 Restaurants by Orders (Weekly / Monthly)
+const topRestaurantOrders = (() => {
+  const now = new Date();
+  let startDate;
+
+  if (restaurantOrderPeriod === "week") {
+    startDate = new Date(now);
+    const daysSinceMonday = (now.getDay() + 6) % 7;
+    startDate.setDate(now.getDate() - daysSinceMonday);
+    startDate.setHours(0, 0, 0, 0);
+  } else {
+    startDate = new Date(now.getFullYear(), now.getMonth(), 1);
+  }
+
+  const counts = {};
+
+  orders.forEach((order) => {
+    const orderDate = new Date(order.created_at);
+
+    if (
+      Number.isNaN(orderDate.getTime()) ||
+      orderDate < startDate ||
+      orderDate > now ||
+      String(order.status || "").toLowerCase() === "cancelled"
+    ) {
+      return;
+    }
+
+    const restaurantId =
+      typeof order.restaurant === "object"
+        ? order.restaurant?.id
+        : order.restaurant;
+
+    const restaurantName =
+      (typeof order.restaurant === "object"
+        ? order.restaurant?.name
+        : null) ||
+      order.restaurant_name ||
+      restaurants.find(
+        (restaurant) =>
+          String(restaurant.id) === String(restaurantId)
+      )?.name;
+
+    if (!restaurantName) return;
+
+    const key = String(restaurantId || restaurantName).toLowerCase();
+
+    if (!counts[key]) {
+      counts[key] = {
+        name: restaurantName,
+        totalOrders: 0,
+      };
+    }
+
+    counts[key].totalOrders += 1;
+  });
+
+  return Object.values(counts)
+    .sort((a, b) => b.totalOrders - a.totalOrders)
+    .slice(0, 5);
+})();
 
   const filteredOrders = orders.filter((order) => {
     const search = orderSearch.trim().toLowerCase();
@@ -1298,14 +1643,168 @@ const markNotificationAsRead = async (notificationId) => {
                   View customer, restaurant owner, and delivery partner accounts.
                 </p>
               </div>
-              <button
-                className="admin-primary-button"
-                onClick={fetchUsers}
-                disabled={usersLoading}
-              >
-                {usersLoading ? "Refreshing..." : "Refresh Users"}
-              </button>
+
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+
+                <button
+                  type="button"
+                  className="admin-primary-button"
+                  onClick={() => toggleVisualDashboard("users")}
+                >
+                  {visualDashboard.users
+                    ? "Hide Visual Dashboard"
+                    : "Visual Dashboard"}
+                </button>
+
+                <button
+                  type="button"
+                  className="admin-primary-button"
+                  onClick={handleExportUsersExcel}
+                  disabled={usersLoading}
+                >
+                  ↓ Export Excel
+                </button>
+
+                <button
+                  type="button"
+                  className="admin-primary-button"
+                  onClick={fetchUsers}
+                  disabled={usersLoading}
+                >
+                  {usersLoading ? "Refreshing..." : "Refresh Users"}
+                </button>
+              </div>
             </div>
+
+            {visualDashboard.users && (
+              <section
+                style={{
+                  margin: "24px 0",
+                  padding: 22,
+                  border: "1px solid #fed7aa",
+                  borderRadius: 12,
+                  background: "#fffaf5",
+                }}
+              >
+                <div style={{ marginBottom: 20 }}>
+                  <h2 style={{ margin: "0 0 6px" }}>
+                    Users Analytics Dashboard
+                  </h2>
+                  <p style={{ margin: 0, color: "#777", fontSize: 14 }}>
+                    Visual analysis of registered FoodSwift users.
+                  </p>
+                </div>
+
+                {/* User summary cards */}
+                <div
+                  className="admin-stats"
+                  style={{ marginBottom: 24 }}
+                >
+                  {[
+                    { label: "Total Users", value: users.length },
+                    { label: "Customers", value: userRoleChartData[0].value },
+                    { label: "Restaurant Owners", value: userRoleChartData[1].value },
+                    { label: "Delivery Partners", value: userRoleChartData[2].value },
+                    { label: "Active Users", value: totalActiveUsers },
+                    { label: "Inactive Users", value: totalInactiveUsers },
+                  ].map((item) => (
+                    <article className="admin-stat-card" key={item.label}>
+                      <div className="admin-stat-top">
+                        <span>{item.label}</span>
+                      </div>
+                      <strong>{usersLoading ? "..." : item.value}</strong>
+                      <small>Live database data</small>
+                    </article>
+                  ))}
+                </div>
+
+                {/* Charts */}
+                {usersLoading ? (
+                  <p>Loading user analytics...</p>
+                ) : users.length === 0 ? (
+                  <p style={{ color: "#777" }}>
+                    No user data available to display.
+                  </p>
+                ) : (
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns:
+                        "repeat(auto-fit, minmax(280px, 1fr))",
+                      gap: 20,
+                    }}
+                  >
+                    {/* Role distribution */}
+                    <div
+                      style={{
+                        background: "#fff",
+                        padding: 18,
+                        border: "1px solid #eee",
+                        borderRadius: 12,
+                      }}
+                    >
+                      <h3 style={{ marginTop: 0 }}>
+                        User Role Distribution
+                      </h3>
+
+                      <ResponsiveContainer width="100%" height={280}>
+                        <PieChart>
+                          <Pie
+                            data={userRoleChartData}
+                            dataKey="value"
+                            nameKey="name"
+                            cx="50%"
+                            cy="50%"
+                            outerRadius={90}
+                            label
+                          >
+                            {userRoleChartData.map((entry, index) => (
+                              <Cell
+                                key={entry.name}
+                                fill={USER_CHART_COLORS[index]}
+                              />
+                            ))}
+                          </Pie>
+                          <Tooltip />
+                          <Legend />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    </div>
+
+                    {/* Active vs inactive */}
+                    <div
+                      style={{
+                        background: "#fff",
+                        padding: 18,
+                        border: "1px solid #eee",
+                        borderRadius: 12,
+                      }}
+                    >
+                      <h3 style={{ marginTop: 0 }}>
+                        Active vs Inactive Users
+                      </h3>
+
+                      <ResponsiveContainer width="100%" height={280}>
+                        <BarChart data={userStatusChartData}>
+                          <CartesianGrid strokeDasharray="3 3" />
+                          <XAxis dataKey="name" />
+                          <YAxis allowDecimals={false} />
+                          <Tooltip />
+                          <Legend />
+                          <Bar
+                            dataKey="value"
+                            name="Number of Users"
+                            fill="#f97316"
+                            radius={[6, 6, 0, 0]}
+                          />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </div>
+                )}
+              </section>
+            )}
+
 
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap", margin: "20px 0" }}>
               <input
@@ -1387,13 +1886,34 @@ const markNotificationAsRead = async (notificationId) => {
               </div>
 
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+
                 <button
+                  type="button"
+                  className="admin-primary-button"
+                  onClick={() => toggleVisualDashboard("restaurants")}
+                >
+                  {visualDashboard.restaurants
+                    ? "Hide Visual Dashboard"
+                    : "Visual Dashboard"}
+                </button>
+                <button
+                  type="button"
+                  className="admin-primary-button"
+                  onClick={handleExportRestaurantsExcel}
+                  disabled={restaurantsLoading}
+                >
+                  ↓ Export Excel
+                </button>
+
+                <button
+                  type="button"
                   className="admin-primary-button"
                   onClick={fetchRestaurants}
                   disabled={restaurantsLoading}
                 >
                   {restaurantsLoading ? "Refreshing..." : "Refresh Restaurants"}
                 </button>
+
                 <button
                   type="button"
                   style={primaryButtonStyle}
@@ -1403,6 +1923,385 @@ const markNotificationAsRead = async (notificationId) => {
                 </button>
               </div>
             </div>
+
+            {visualDashboard.restaurants && (
+              <div className="admin-visual-dashboard">
+                <h3>Restaurant Analytics Dashboard</h3>
+
+                <div className="admin-stats-grid">
+                  <div className="admin-stat-card">
+                    <h4>Total Restaurants</h4>
+                    <h2>{restaurants.length}</h2>
+                  </div>
+
+                  <div className="admin-stat-card">
+                    <h4>Active Restaurants</h4>
+                    <h2>
+                      {restaurants.filter((r) => r.is_active).length}
+                    </h2>
+                  </div>
+
+                  <div className="admin-stat-card">
+                    <h4>Inactive Restaurants</h4>
+                    <h2>
+                      {restaurants.filter((r) => !r.is_active).length}
+                    </h2>
+                  </div>
+
+                  <div className="admin-stat-card">
+                    <h4>Currently Open</h4>
+                    <h2>
+                      {restaurants.filter((r) => r.is_open).length}
+                    </h2>
+                  </div>
+
+                  <div className="admin-stat-card">
+                    <h4>Approved</h4>
+                    <h2>
+                      {restaurants.filter(
+                        (r) => r.verification_status === "approved"
+                      ).length}
+                    </h2>
+                  </div>
+
+                  <div className="admin-stat-card">
+                    <h4>Pending Verification</h4>
+                    <h2>
+                      {restaurants.filter(
+                        (r) => (r.verification_status || "pending") === "pending"
+                      ).length}
+                    </h2>
+                  </div>
+                </div>
+
+                {/* Top 5 Restaurants by Orders */}
+                <div
+                  style={{
+                    background: "#fff",
+                    padding: 20,
+                    marginTop: 24,
+                    border: "1px solid #eee",
+                    borderRadius: 12,
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                      gap: 12,
+                      marginBottom: 20,
+                    }}
+                  >
+                    <div>
+                      <h3 style={{ margin: 0 }}>
+                        Top 5 Restaurants by Orders
+                      </h3>
+                      <p style={{ color: "#777", fontSize: 13 }}>
+                        Restaurant performance analysis
+                      </p>
+                    </div>
+
+                    <select
+                      value={restaurantOrderPeriod}
+                      onChange={(e) =>
+                        setRestaurantOrderPeriod(e.target.value)
+                      }
+                      style={{ ...inputStyle, width: 160 }}
+                    >
+                      <option value="week">This Week</option>
+                      <option value="month">This Month</option>
+                    </select>
+                  </div>
+
+                  {ordersLoading ? (
+                    <p>Loading restaurant order analytics...</p>
+                  ) : topRestaurantOrders.length > 0 ? (
+                    <ResponsiveContainer width="100%" height={320}>
+                      <BarChart
+                        data={topRestaurantOrders}
+                        margin={{
+                          top: 10,
+                          right: 20,
+                          left: 0,
+                          bottom: 10,
+                        }}
+                      >
+                        <CartesianGrid strokeDasharray="3 3" />
+                        <XAxis dataKey="name" />
+                        <YAxis allowDecimals={false} />
+                        <Tooltip />
+                        <Legend />
+
+                        <Bar
+                          dataKey="totalOrders"
+                          name="Total Orders"
+                          fill="#f97316"
+                          radius={[6, 6, 0, 0]}
+                        />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  ) : (
+                    <p style={{ textAlign: "center", color: "#777", padding: 25 }}>
+                      No restaurant orders found for this period.
+                    </p>
+                  )}
+                </div>
+
+                {restaurantsLoading ? (
+                  <p>Loading restaurant analytics...</p>
+                ) : restaurants.length === 0 ? (
+                  <p>No restaurant data available.</p>
+                ) : (
+                  <div className="admin-charts-grid">
+
+                    {/* Active vs Inactive */}
+                    <div className="admin-chart-card">
+                      <h3>Restaurant Status</h3>
+
+                      <ResponsiveContainer width="100%" height={280}>
+                        <PieChart>
+                          <Pie
+                            data={restaurantStatusChartData}
+                            dataKey="value"
+                            nameKey="name"
+                            cx="50%"
+                            cy="50%"
+                            outerRadius={90}
+                            label
+                          >
+                            {restaurantStatusChartData.map((entry, index) => (
+                              <Cell
+                                key={entry.name}
+                                fill={RESTAURANT_CHART_COLORS[index]}
+                              />
+                            ))}
+                          </Pie>
+                          <Tooltip />
+                          <Legend />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    </div>
+
+                    {/* Open vs Closed */}
+                    <div className="admin-chart-card">
+                      <h3>Open vs Closed Restaurants</h3>
+
+                      <ResponsiveContainer width="100%" height={280}>
+                        <BarChart data={restaurantOpenChartData}>
+                          <CartesianGrid strokeDasharray="3 3" />
+                          <XAxis dataKey="name" />
+                          <YAxis allowDecimals={false} />
+                          <Tooltip />
+                          <Legend />
+                          <Bar dataKey="value" name="Restaurants" fill="#f97316" />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+
+                    {/* Verification Status */}
+                    <div className="admin-chart-card">
+                      <h3>Restaurant Verification Status</h3>
+
+                      <ResponsiveContainer width="100%" height={280}>
+                        <PieChart>
+                          <Pie
+                            data={restaurantVerificationChartData}
+                            dataKey="value"
+                            nameKey="name"
+                            cx="50%"
+                            cy="50%"
+                            outerRadius={90}
+                            label
+                          >
+                            {restaurantVerificationChartData.map((entry, index) => (
+                              <Cell
+                                key={entry.name}
+                                fill={RESTAURANT_CHART_COLORS[index]}
+                              />
+                            ))}
+                          </Pie>
+                          <Tooltip />
+                          <Legend />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    </div>
+                    {/* Restaurant-wise Item Sales Analysis */}
+                    <div className="admin-chart-card">
+                      <h3>Restaurant-wise Item Sales Analysis</h3>
+                      <p style={{ color: "#777", fontSize: 13 }}>
+                        Compare total item sales across restaurants
+                      </p>
+
+                      {reportData?.restaurants?.restaurant_item_sales?.length > 0 ? (
+                        <ResponsiveContainer width="100%" height={300}>
+                          <BarChart
+                            data={reportData.restaurants.restaurant_item_sales}
+                            margin={{ top: 10, right: 20, left: 10, bottom: 10 }}
+                          >
+                            <CartesianGrid strokeDasharray="3 3" />
+                            <XAxis
+                              dataKey="restaurant_name"
+                              angle={-15}
+                              textAnchor="end"
+                              height={65}
+                              interval={0}
+                            />
+                            <YAxis />
+                            <Tooltip
+                              formatter={(value) => money(value)}
+                            />
+                            <Legend />
+                            <Bar
+                              dataKey="total_sales"
+                              name="Total Sales"
+                              fill="#f97316"
+                              radius={[6, 6, 0, 0]}
+                            />
+                          </BarChart>
+                        </ResponsiveContainer>
+                      ) : (
+                        <p style={{ textAlign: "center", color: "#777", padding: 25 }}>
+                          No restaurant item sales data available.
+                        </p>
+                      )}
+                    </div>
+                    {/* Food Price Comparison Across Restaurants */}
+                    <div className="admin-chart-card"
+                       style={{ gridColumn: "1 / -1" }}
+                    >
+                      <h3>Food Price Comparison Across Restaurants</h3>
+                      <p style={{ color: "#777", fontSize: 13 }}>
+                        Compare average prices of similar food items across restaurants
+                      </p>
+
+                      {reportData?.restaurants?.food_price_comparison?.length > 0 ? (
+                        <ResponsiveContainer width="100%" height={600}>
+                          <BarChart
+                            data={reportData.restaurants.food_price_comparison}
+                            layout="vertical"
+                            margin={{ top: 10, right: 25, left: 35, bottom: 10 }}
+                          >
+                            <CartesianGrid strokeDasharray="3 3" />
+                            <XAxis type="number" tickFormatter={(value) => `₹${value}`} />
+                            <YAxis
+                              type="category"
+                              dataKey="food_name"
+                              width={120}
+                            />
+                            <Tooltip formatter={(value) => money(value)} />
+                            <Legend />
+
+                            <Bar
+                              dataKey="average_price"
+                              name="Average Price"
+                              fill="#3b82f6"
+                              radius={[0, 6, 6, 0]}
+                            />
+                          </BarChart>
+                        </ResponsiveContainer>
+                      ) : (
+                        <p style={{ textAlign: "center", color: "#777", padding: 25 }}>
+                          No food price comparison data available.
+                        </p>
+                      )}
+                    </div>
+                    {/* Best-Selling Products in Each Restaurant */}
+                    <div
+                      className="admin-chart-card"
+                      style={{ gridColumn: "1 / -1" }}
+                    >
+                      <h3>Best-Selling Food Item in Each Restaurant</h3>
+                      <p style={{ color: "#777", fontSize: 13 }}>
+                        Compare food items based on total quantity sold
+                      </p>
+
+                      {reportData?.restaurants?.best_selling_products?.length > 0 ? (
+                        <ResponsiveContainer width="100%" height={700}>
+                          <BarChart
+                            data={reportData.restaurants.best_selling_products.map((item) => ({
+                                  ...item,
+                                  display_name: `${item.restaurant_name} - ${item.product_name}`,
+                                }))}
+                            layout="vertical"
+                            margin={{ top: 10, right: 30, left: 40, bottom: 10 }}
+                          >
+                            <CartesianGrid strokeDasharray="3 3" />
+                            <XAxis type="number" allowDecimals={false} />
+                            <YAxis
+                              type="category"
+                              dataKey="display_name"
+                              width={220}
+                              interval={0}
+                            />
+                            <Tooltip />
+                            <Legend />
+
+                            <Bar
+                              dataKey="total_quantity_sold"
+                              name="Quantity Sold"
+                              fill="#22c55e"
+                              radius={[0, 6, 6, 0]}
+                            />
+                          </BarChart>
+                        </ResponsiveContainer>
+                      ) : (
+                        <p style={{ textAlign: "center", color: "#777", padding: 25 }}>
+                          No best-selling product data available.
+                        </p>
+                      )}
+                    </div>
+                    {/* Restaurant Feedback & Customer Satisfaction */}
+                    <div className="admin-chart-card">
+                      <h3>Restaurant Feedback & Customer Satisfaction</h3>
+
+                      <ResponsiveContainer width="100%" height={400}>
+                        <BarChart
+                          data={reportData?.restaurants?.restaurant_food_ratings || []}
+                        >
+                          <CartesianGrid strokeDasharray="3 3" />
+                          <XAxis dataKey="restaurant_name" />
+                          <YAxis domain={[0, 5]} />
+                          <Tooltip />
+                          <Legend />
+
+                          <Bar
+                            dataKey="average_rating"
+                            name="Average Food Rating"
+                            fill="#f59e0b"
+                          />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+
+                    {/* Restaurant Customer Feedback */}
+                    <div className="admin-chart-card">
+                      <h3>Restaurant Customer Feedback</h3>
+                      <ResponsiveContainer width="100%" height={400}>
+                        <BarChart
+                          data={reportData?.restaurants?.restaurant_order_feedback || []}
+                        >
+                          <CartesianGrid strokeDasharray="3 3" />
+                          <XAxis dataKey="restaurant_name" />
+                          <YAxis domain={[0, 5]} />
+                          <Tooltip />
+                          <Legend />
+
+                          <Bar
+                            dataKey="average_rating"
+                            name="Average Customer Feedback"
+                            fill="#10b981"
+                          />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+
+                  </div>
+                )}
+              </div>
+            )}
+
 
             {restaurantFormSuccess && (
               <div
@@ -1720,7 +2619,7 @@ const markNotificationAsRead = async (notificationId) => {
                 <option value="active">Active restaurants</option>
                 <option value="inactive">Inactive restaurants</option>
               </select>
-              
+
               <select
                 value={restaurantVerificationFilter}
                 onChange={(event) =>
@@ -1784,8 +2683,10 @@ const markNotificationAsRead = async (notificationId) => {
                             needs_info: ["#1d4ed8", "#dbeafe"],
                           };
 
+                          const verificationStatus = restaurant.verification_status || "pending";
+
                           const [verificationColor, verificationBackground] =
-                            verificationColors[restaurant.verification_status] ||
+                            verificationColors[verificationStatus] ||
                             ["#374151", "#f3f4f6"];
 
                           const actionButtonStyle = {
@@ -2000,18 +2901,211 @@ const markNotificationAsRead = async (notificationId) => {
             <div className="admin-section-heading">
               <div>
                 <h2>Order Management</h2>
-                <p>Monitor customer orders, payments, and delivery assignments.</p>
+                <p>Monitor customer orders, payments, and delivery status.</p>
               </div>
-              <button
-                className="admin-primary-button"
-                onClick={fetchOrders}
-                disabled={ordersLoading}
-              >
-                {ordersLoading ? "Refreshing..." : "↻ Refresh Orders"}
-              </button>
+
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  className="admin-primary-button"
+                  onClick={handleExportOrdersExcel}
+                  disabled={ordersExporting}
+                >
+                  {ordersExporting ? "Exporting..." : "↓ Export Excel"}
+                </button>
+
+                <button
+                  type="button"
+                  className="admin-primary-button"
+                  onClick={() => toggleVisualDashboard("orders")}
+                >
+                  {visualDashboard.orders ? "Hide Visual Dashboard" : "Visual Dashboard"}
+                </button>
+
+                <button
+                  type="button"
+                  className="admin-primary-button"
+                  onClick={fetchOrders}
+                  disabled={ordersLoading}
+                >
+                  {ordersLoading ? "Refreshing..." : "↻ Refresh Orders"}
+                </button>
+              </div>
             </div>
 
+
+
+
+
             <section className="admin-stats" style={{ margin: "20px 0" }}>
+
+              {visualDashboard.orders && (
+                <section className="admin-visual-dashboard">
+                  <h3>Orders Analytics Dashboard</h3>
+                  <p>Real-time order and payment analytics from FoodSwift.</p>
+
+                  {/* Summary Cards */}
+                  <div className="admin-stats">
+                    {[
+                      {
+                        label: "Total Orders",
+                        value: orders.length,
+                      },
+                      {
+                        label: "Delivered Orders",
+                        value: orders.filter(
+                          (order) => order.status === "delivered"
+                        ).length,
+                      },
+                      {
+                        label: "Cancelled Orders",
+                        value: orders.filter(
+                          (order) => order.status === "cancelled"
+                        ).length,
+                      },
+                      {
+                        label: "Pending Orders",
+                        value: orders.filter(
+                          (order) =>
+                            !["delivered", "cancelled"].includes(
+                              String(order.status).toLowerCase()
+                            )
+                        ).length,
+                      },
+                    ].map((item) => (
+                      <article className="admin-stat-card" key={item.label}>
+                        <div className="admin-stat-top">
+                          <span>{item.label}</span>
+                        </div>
+                        <strong>{ordersLoading ? "…" : item.value}</strong>
+                        <small>Based on database orders</small>
+                      </article>
+                    ))}
+                  </div>
+
+                  {/* Charts */}
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
+                      gap: 20,
+                      marginTop: 24,
+                    }}
+                  >
+                    {/* Orders by Status */}
+                    <div className="admin-chart-card">
+                      <h3>Orders by Status</h3>
+                      <ResponsiveContainer width="100%" height={300}>
+                        <BarChart
+                          data={orderStatuses.map((status) => ({
+                            status: formatLabel(status),
+                            count: orders.filter(
+                              (order) =>
+                                String(order.status).toLowerCase() === status
+                            ).length,
+                          }))}
+                        >
+                          <CartesianGrid strokeDasharray="3 3" />
+                          <XAxis dataKey="status" angle={-25} textAnchor="end" height={80} />
+                          <YAxis allowDecimals={false} />
+                          <Tooltip />
+                          <Legend />
+                          <Bar dataKey="count" name="Orders" fill="#f97316" />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+
+                    {/* Payment Status */}
+                    <div className="admin-chart-card">
+                      <h3>Payment Status Distribution</h3>
+                      <ResponsiveContainer width="100%" height={300}>
+                        <PieChart>
+                          <Pie
+                            data={paymentStatuses.map((status) => ({
+                              name: formatLabel(status),
+                              value: orders.filter(
+                                (order) =>
+                                  String(order.payment_status).toLowerCase() === status
+                              ).length,
+                            })).filter((item) => item.value > 0)}
+                            dataKey="value"
+                            nameKey="name"
+                            cx="50%"
+                            cy="50%"
+                            outerRadius={100}
+                            label
+                          >
+                            {paymentStatuses.map((status, index) => (
+                              <Cell
+                                key={status}
+                                fill={[
+                                  "#16a34a",
+                                  "#f59e0b",
+                                  "#ef4444",
+                                  "#64748b",
+                                ][index % 4]}
+                              />
+                            ))}
+                          </Pie>
+                          <Tooltip />
+                          <Legend />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    </div>
+
+                    {/* Daily Order Trend */}
+                    <div className="admin-chart-card" style={{ gridColumn: "1 / -1" }}>
+                      <h3>Daily Order Trend — Last 7 Days</h3>
+                      {(() => {
+                        const today = new Date();
+                        const dailyData = Array.from({ length: 7 }, (_, index) => {
+                          const date = new Date(today);
+                          date.setDate(today.getDate() - (6 - index));
+                          date.setHours(0, 0, 0, 0);
+
+                          const nextDate = new Date(date);
+                          nextDate.setDate(nextDate.getDate() + 1);
+
+                          return {
+                            date: date.toLocaleDateString("en-IN", {
+                              day: "2-digit",
+                              month: "short",
+                            }),
+                            orders: orders.filter((order) => {
+                              const orderDate = new Date(order.created_at);
+                              return (
+                                !Number.isNaN(orderDate.getTime()) &&
+                                orderDate >= date &&
+                                orderDate < nextDate
+                              );
+                            }).length,
+                          };
+                        });
+
+                        return (
+                          <ResponsiveContainer width="100%" height={300}>
+                            <LineChart data={dailyData}>
+                              <CartesianGrid strokeDasharray="3 3" />
+                              <XAxis dataKey="date" />
+                              <YAxis allowDecimals={false} />
+                              <Tooltip />
+                              <Legend />
+                              <Line
+                                type="monotone"
+                                dataKey="orders"
+                                name="Total Orders"
+                                stroke="#f97316"
+                                strokeWidth={3}
+                              />
+                            </LineChart>
+                          </ResponsiveContainer>
+                        );
+                      })()}
+                    </div>
+                  </div>
+                </section>
+              )}
+
               {orderSummary.map((item) => (
                 <article className="admin-stat-card" key={item.label}>
                   <div className="admin-stat-top"><span>{item.label}</span></div>
@@ -2135,7 +3229,7 @@ const markNotificationAsRead = async (notificationId) => {
           </section>
         )}
 
-        
+
         {/* Reviews */}
         {activePage === "reviews" && (
           <section className="admin-content-card">
@@ -2146,15 +3240,166 @@ const markNotificationAsRead = async (notificationId) => {
                   Monitor customer feedback and manage inappropriate food reviews.
                 </p>
               </div>
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
 
-              <button
-                className="admin-primary-button"
-                onClick={fetchReviews}
-                disabled={reviewsLoading}
-              >
-                {reviewsLoading ? "Refreshing..." : "↻ Refresh Reviews"}
-              </button>
+                <button
+                  type="button"
+                  className="admin-primary-button"
+                  onClick={() => toggleVisualDashboard("reviews")}
+                >
+                  {visualDashboard.reviews
+                    ? "Hide Visual Dashboard"
+                    : "Visual Dashboard"}
+                </button>
+                <button
+                  type="button"
+                  className="admin-primary-button"
+                  onClick={handleExportReviewsExcel}
+                  disabled={reviewsLoading}
+                >
+                  ↓ Export Excel
+                </button>
+
+                <button
+                  type="button"
+                  className="admin-primary-button"
+                  onClick={fetchReviews}
+                  disabled={reviewsLoading}
+                >
+                  {reviewsLoading ? "Refreshing..." : "↻ Refresh Reviews"}
+                </button>
+              </div>
+
             </div>
+
+
+              {visualDashboard.reviews && (
+                <section className="admin-visual-dashboard">
+                  <h3>Reviews Analytics Dashboard</h3>
+                  <p>Real customer feedback and food rating analytics from FoodSwift.</p>
+
+                  {/* Summary Cards */}
+                  <div className="admin-stats">
+                    {[
+                      {
+                        label: "Total Reviews",
+                        value: reviews.length,
+                      },
+                      {
+                        label: "Average Rating",
+                        value: reviews.length
+                          ? (
+                              reviews.reduce(
+                                (sum, review) => sum + Number(review.rating || 0),
+                                0
+                              ) / reviews.length
+                            ).toFixed(1) + " / 5"
+                          : "0.0 / 5",
+                      },
+                      {
+                        label: "5-Star Reviews",
+                        value: reviews.filter(
+                          (review) => Number(review.rating) === 5
+                        ).length,
+                      },
+                      {
+                        label: "Low Ratings",
+                        value: reviews.filter(
+                          (review) => Number(review.rating) <= 2
+                        ).length,
+                      },
+                    ].map((item) => (
+                      <article className="admin-stat-card" key={item.label}>
+                        <div className="admin-stat-top">
+                          <span>{item.label}</span>
+                        </div>
+                        <strong>{reviewsLoading ? "…" : item.value}</strong>
+                        <small>Based on database reviews</small>
+                      </article>
+                    ))}
+                  </div>
+
+                  {/* Rating Charts */}
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+                      gap: 20,
+                      marginTop: 24,
+                    }}
+                  >
+                    {/* Rating Distribution */}
+                    <div className="admin-chart-card">
+                      <h3>Rating Distribution</h3>
+
+                      <ResponsiveContainer width="100%" height={300}>
+                        <BarChart
+                          data={[5, 4, 3, 2, 1].map((rating) => ({
+                            rating: `${rating} Star`,
+                            count: reviews.filter(
+                              (review) => Number(review.rating) === rating
+                            ).length,
+                          }))}
+                        >
+                          <CartesianGrid strokeDasharray="3 3" />
+                          <XAxis dataKey="rating" />
+                          <YAxis allowDecimals={false} />
+                          <Tooltip />
+                          <Legend />
+                          <Bar
+                            dataKey="count"
+                            name="Number of Reviews"
+                            fill="#f97316"
+                            radius={[6, 6, 0, 0]}
+                          />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+
+                    {/* Rating Breakdown */}
+                    <div className="admin-chart-card">
+                      <h3>Reviews by Rating</h3>
+
+                      <ResponsiveContainer width="100%" height={300}>
+                        <PieChart>
+                          <Pie
+                            data={[5, 4, 3, 2, 1]
+                              .map((rating) => ({
+                                name: `${rating} Star`,
+                                value: reviews.filter(
+                                  (review) => Number(review.rating) === rating
+                                ).length,
+                              }))
+                              .filter((item) => item.value > 0)}
+                            dataKey="value"
+                            nameKey="name"
+                            cx="50%"
+                            cy="50%"
+                            outerRadius={100}
+                            label
+                          >
+                            {[5, 4, 3, 2, 1].map((rating, index) => (
+                              <Cell
+                                key={rating}
+                                fill={[
+                                  "#16a34a",
+                                  "#84cc16",
+                                  "#f59e0b",
+                                  "#f97316",
+                                  "#ef4444",
+                                ][index]}
+                              />
+                            ))}
+                          </Pie>
+                          <Tooltip />
+                          <Legend />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </div>
+                </section>
+              )}
+
 
             <section
               className="admin-stats"
@@ -2543,8 +3788,8 @@ const markNotificationAsRead = async (notificationId) => {
           </div>
         )}
 
-        {/* Reviews and Reports placeholders */}      
-        
+        {/* Reviews and Reports placeholders */}
+
         {/* Reports */}
         {activePage === "reports" && (
           <section className="admin-content-card">
@@ -2555,14 +3800,26 @@ const markNotificationAsRead = async (notificationId) => {
                   Monitor orders, revenue, payments, and restaurant activity.
                 </p>
               </div>
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  className="admin-primary-button"
+                  onClick={() => toggleVisualDashboard("reports")}
+                >
+                  {visualDashboard.reports
+                    ? "Hide Visual Dashboard"
+                    : "Visual Dashboard"}
+                </button>
 
-              <button
-                className="admin-primary-button"
-                onClick={fetchReports}
-                disabled={reportsLoading}
-              >
-                {reportsLoading ? "Loading..." : "↻ Refresh Reports"}
-              </button>
+                <button
+                  className="admin-primary-button"
+                  onClick={fetchReports}
+                  disabled={reportsLoading}
+                >
+                  {reportsLoading ? "Loading..." : "↻ Refresh Reports"}
+                </button>
+              </div>
+
             </div>
 
             <div
@@ -2623,6 +3880,468 @@ const markNotificationAsRead = async (notificationId) => {
 
             {!reportsLoading && !reportsError && reportData && (
               <>
+                {/* Reports Visual Dashboard */}
+                {visualDashboard.reports && (
+                  <section className="admin-visual-dashboard reports-visual-dashboard">
+                    <div className="reports-dashboard-heading">
+                      <div>
+                        <h2>FoodSwift Business Analytics</h2>
+                        <p>
+                          Revenue, order and platform performance overview.
+                        </p>
+                      </div>
+                      <span className="reports-live-label">
+                        Database Reports
+                      </span>
+                    </div>
+
+                    {/* Revenue KPI Cards */}
+                    <div className="reports-kpi-grid">
+                      <article className="reports-kpi-card">
+                        <span>Total Orders</span>
+                        <strong>
+                          {reportData.orders?.total_orders ?? 0}
+                        </strong>
+                        <small>Orders in selected period</small>
+                      </article>
+
+                      <article className="reports-kpi-card">
+                        <span>Commission Revenue</span>
+                        <strong>
+                          {money(
+                            reportData.orders?.foodswift_commission ??
+                            reportData.orders?.revenue ?? 0
+                          )}
+                        </strong>
+                        <small>FoodSwift earnings</small>
+                      </article>
+
+                      <article className="reports-kpi-card">
+                        <span>Paid Order Value</span>
+                        <strong>
+                          {money(reportData.orders?.paid_order_value ?? 0)}
+                        </strong>
+                        <small>Successful paid orders</small>
+                      </article>
+
+                      <article className="reports-kpi-card">
+                        <span>Restaurant Payable</span>
+                        <strong>
+                          {money(reportData.orders?.restaurant_payable ?? 0)}
+                        </strong>
+                        <small>Restaurant earnings</small>
+                      </article>
+                    </div>
+                        {/* Daily Order Trend Chart */}
+                        <div className="reports-chart-grid">
+                          <div className="reports-chart-card">
+                            <div className="reports-chart-heading">
+                              <div>
+                                <h3>Daily Order Trends</h3>
+                                <p>Track order activity across the selected date range.</p>
+                              </div>
+                            </div>
+
+                            <ResponsiveContainer width="100%" height={340}>
+                              <LineChart
+                                data={reportData.daily_trend || []}
+                                margin={{ top: 15, right: 20, left: 5, bottom: 5 }}
+                              >
+                                <CartesianGrid
+                                  strokeDasharray="3 3"
+                                  vertical={false}
+                                  stroke="#eee7df"
+                                />
+                                <XAxis
+                                  dataKey="date"
+                                  tick={{ fontSize: 12, fill: "#78716c" }}
+                                />
+                                <YAxis
+                                  allowDecimals={false}
+                                  tick={{ fontSize: 12, fill: "#78716c" }}
+                                />
+                                <Tooltip
+                                  contentStyle={{
+                                    borderRadius: 10,
+                                    border: "1px solid #eee5dc",
+                                  }}
+                                />
+                                <Legend />
+                                <Line
+                                  type="monotone"
+                                  dataKey="orders"
+                                  name="Total Orders"
+                                  stroke="#ea580c"
+                                  strokeWidth={3}
+                                  dot={{ r: 4, fill: "#ea580c" }}
+                                  activeDot={{ r: 7 }}
+                                />
+                              </LineChart>
+                            </ResponsiveContainer>
+                          </div>
+                          {/* Orders by Status Chart */}
+
+                          <div className="reports-chart-card">
+                            <div className="reports-chart-heading">
+                              <h3>Orders by Status</h3>
+                              <p>Understand the distribution of orders by status.</p>
+                            </div>
+
+                            {Object.keys(reportData.status_breakdown || {}).length > 0 ? (
+                              <ResponsiveContainer width="100%" height={340}>
+                                <BarChart
+                                  data={Object.entries(reportData.status_breakdown).map(
+                                    ([status, count]) => ({
+                                      status: formatLabel(status),
+                                      count: count,
+                                    })
+                                  )}
+                                  margin={{ top: 15, right: 20, left: 5, bottom: 5 }}
+                                >
+                                  <CartesianGrid
+                                    strokeDasharray="3 3"
+                                    vertical={false}
+                                    stroke="#eee7df"
+                                  />
+
+                                  <XAxis
+                                    dataKey="status"
+                                    interval={0}
+                                    angle={-25}
+                                    textAnchor="end"
+                                    height={75}
+                                    tick={{ fontSize: 11, fill: "#78716c" }}
+                                  />
+
+                                  <YAxis
+                                    allowDecimals={false}
+                                    tick={{ fontSize: 12, fill: "#78716c" }}
+                                  />
+                                  <Tooltip
+                                    contentStyle={{
+                                      borderRadius: 10,
+                                      border: "1px solid #eee5dc",
+                                    }}
+                                  />
+                                  <Bar
+                                    dataKey="count"
+                                    name="Total Orders"
+                                    fill="#ea580c"
+                                    radius={[6, 6, 0, 0]}
+                                    barSize={45}
+                                  />
+                                </BarChart>
+                              </ResponsiveContainer>
+                            ) : (
+                              <p>No order status data available.</p>
+                            )}
+                          </div>
+
+                          {/* Payment Summary Chart */}
+                          <div className="reports-chart-card">
+                            <div className="reports-chart-heading">
+                              <h3>Payment Summary Analysis</h3>
+                              <p>Compare successful, pending and failed payments.</p>
+                            </div>
+
+                            {[
+                              {
+                                name: "Paid",
+                                value: Number(reportData.payments?.paid_orders) || 0,
+                              },
+                              {
+                                name: "Pending",
+                                value: Number(reportData.payments?.pending_payments) || 0,
+                              },
+                              {
+                                name: "Failed",
+                                value: Number(reportData.payments?.failed_payments) || 0,
+                            },
+                            ].filter((item) => item.value > 0).length > 0 ? (
+                              <ResponsiveContainer width="100%" height={340}>
+                                <PieChart>
+                                  <Pie
+                                    data={[
+                                      {
+                                        name: "Paid",
+                                        value: Number(reportData.payments?.paid_orders) || 0,
+                                      },
+                                      {
+                                        name: "Pending",
+                                        value: Number(reportData.payments?.pending_payments) || 0,
+                                      },
+                                      {
+                                        name: "Failed",
+                                        value: Number(reportData.payments?.failed_payments) || 0,
+                                      },
+                                    ].filter((item) => item.value > 0)}
+                                    dataKey="value"
+                                    nameKey="name"
+                                    cx="50%"
+                                    cy="50%"
+                                    outerRadius={105}
+                                    label
+                                  >
+                                    {["#16a34a", "#f59e0b", "#ef4444"].map((color, index) => (
+                                      <Cell key={index} fill={color} />
+                                    ))}
+                                  </Pie>
+
+                                  <Tooltip />
+                                  <Legend />
+                                </PieChart>
+                              </ResponsiveContainer>
+                            ) : (
+                              <p>No payment data available.</p>
+                            )}
+                          </div>
+
+
+                          <div className="reports-chart-card">
+                            <div className="reports-chart-heading">
+                              <h3>Daily Revenue Analysis</h3>
+                              <p>Track revenue generated from orders over time.</p>
+                            </div>
+
+                            {(reportData.daily_trend || []).length > 0 ? (
+                              <ResponsiveContainer width="100%" height={340}>
+                                <LineChart
+                                  data={reportData.daily_trend}
+                                  margin={{ top: 15, right: 20, left: 10, bottom: 5 }}
+                                >
+                                  <CartesianGrid
+                                    strokeDasharray="3 3"
+                                    vertical={false}
+                                    stroke="#eee7df"
+                                  />
+                                  <XAxis
+                                    dataKey="date"
+                                    tick={{ fontSize: 11, fill: "#78716c" }}
+                                  />
+                                  <YAxis
+                                    tickFormatter={(value) => `₹${value}`}
+                                    tick={{ fontSize: 12, fill: "#78716c" }}
+                                  />
+                                  <Tooltip
+                                    formatter={(value) => [money(value), "Revenue"]}
+                                    contentStyle={{
+                                      borderRadius: 10,
+                                      border: "1px solid #eee5dc",
+                                    }}
+                                  />
+                                  <Line
+                                    type="monotone"
+                                    dataKey="revenue"
+                                    name="Revenue"
+                                    stroke="#16a34a"
+                                    strokeWidth={3}
+                                    dot={{ r: 5 }}
+                                    activeDot={{ r: 7 }}
+                                  />
+                                </LineChart>
+                              </ResponsiveContainer>
+                            ) : (
+                              <p>No revenue data available.</p>
+                            )}
+                          </div>
+
+
+                          <div className="reports-chart-card">
+                            <div className="reports-chart-heading">
+                              <h3>Revenue Distribution</h3>
+                              <p>Compare FoodSwift commission and restaurant earnings.</p>
+                            </div>
+
+                            <ResponsiveContainer width="100%" height={340}>
+                              <PieChart>
+                                <Pie
+                                  data={[
+                                    {
+                                      name: "FoodSwift Commission",
+                                      value: Number(reportData.orders?.foodswift_commission || 0),
+                                    },
+                                    {
+                                      name: "Restaurant Payable",
+                                      value: Number(reportData.orders?.restaurant_payable || 0),
+                                    },
+                                  ].filter((item) => item.value > 0)}
+                                  dataKey="value"
+                                  nameKey="name"
+                                  cx="50%"
+                                  cy="50%"
+                                  outerRadius={110}
+                                  label={({ name, percent }) =>
+                                    `${name}: ${(percent * 100).toFixed(1)}%`
+                                  }
+                                >
+                                  <Cell fill="#ea580c" />
+                                  <Cell fill="#2563eb" />
+                                </Pie>
+
+                                <Tooltip formatter={(value) => money(value)} />
+                                <Legend />
+                              </PieChart>
+                            </ResponsiveContainer>
+                          </div>
+
+                          <div className="reports-chart-card">
+                            <div className="reports-chart-heading">
+                              <h3>Order Performance Comparison</h3>
+                              <p>Compare successfully delivered and cancelled orders.</p>
+                            </div>
+
+                            <ResponsiveContainer width="100%" height={340}>
+                              <BarChart
+                                data={[
+                                  {
+                                    category: "Delivered",
+                                    orders: Number(reportData.orders?.delivered_orders || 0),
+                                  },
+                                  {
+                                    category: "Cancelled",
+                                    orders: Number(reportData.orders?.cancelled_orders || 0),
+                                  },
+                                ]}
+                                margin={{ top: 15, right: 20, left: 5, bottom: 5 }}
+                              >
+                                <CartesianGrid
+                                  strokeDasharray="3 3"
+                                  vertical={false}
+                                  stroke="#eee7df"
+                                />
+                                <XAxis dataKey="category" />
+                                <YAxis allowDecimals={false} />
+                                <Tooltip />
+                                <Bar
+                                  dataKey="orders"
+                                  name="Total Orders"
+                                  radius={[6, 6, 0, 0]}
+                                  barSize={65}
+                                >
+                                  <Cell fill="#16a34a" />
+                                  <Cell fill="#dc2626" />
+                                </Bar>
+                              </BarChart>
+                            </ResponsiveContainer>
+                          </div>
+
+
+                          <div className="reports-chart-card">
+                            <div className="reports-chart-heading">
+                              <h3>Revenue vs Commission Analysis</h3>
+                              <p>Compare total order revenue with FoodSwift commission.</p>
+                            </div>
+
+                            <ResponsiveContainer width="100%" height={340}>
+                              <BarChart
+                                data={[
+                                  {
+                                    category: "Total Revenue",
+                                    amount: Number(reportData.orders?.total_revenue || 0),
+                                  },
+                                  {
+                                    category: "FoodSwift Commission",
+                                    amount: Number(reportData.orders?.foodswift_commission || 0),
+                                  },
+                                  {
+                                    category: "Restaurant Payable",
+                                    amount: Number(reportData.orders?.restaurant_payable || 0),
+                                  },
+                                ]}
+                                margin={{ top: 15, right: 20, left: 15, bottom: 5 }}
+                              >
+                                <CartesianGrid
+                                  strokeDasharray="3 3"
+                                  vertical={false}
+                                  stroke="#eee7df"
+                                />
+                                <XAxis
+                                  dataKey="category"
+                                  interval={0}
+                                  angle={-12}
+                                  height={65}
+                                  textAnchor="end"
+                                  tick={{ fontSize: 10 }}
+                                />
+                                <YAxis tickFormatter={(value) => `₹${value}`} />
+                                <Tooltip formatter={(value) => money(value)} />
+                                <Bar
+                                  dataKey="amount"
+                                  name="Amount"
+                                  fill="#ea580c"
+                                  radius={[6, 6, 0, 0]}
+                                  barSize={55}
+                                />
+                              </BarChart>
+                            </ResponsiveContainer>
+                          </div>
+
+
+                          <div className="reports-chart-card">
+                            <div className="reports-chart-heading">
+                              <h3>Order Completion Rate</h3>
+                              <p>Monitor the percentage of successfully delivered orders.</p>
+                            </div>
+
+                            <ResponsiveContainer width="100%" height={340}>
+                              <PieChart>
+                                <Pie
+
+                                data={[
+                                  {
+                                    name: "Delivered",
+                                    value: Number(reportData.orders?.delivered_orders || 0),
+                                  },
+                                  {
+                                    name: "Active / Pending",
+                                    value: Math.max(
+                                      0,
+                                      Number(reportData.orders?.total_orders || 0) -
+                                        Number(reportData.orders?.delivered_orders || 0) -
+                                        Number(reportData.orders?.cancelled_orders || 0)
+                                    ),
+                                  },
+                                  {
+                                    name: "Cancelled",
+                                    value: Number(reportData.orders?.cancelled_orders || 0),
+                                  },
+                                ].filter((item) => item.value > 0)}
+
+                                  dataKey="value"
+                                  nameKey="name"
+                                  cx="50%"
+                                  cy="50%"
+                                  innerRadius={65}
+                                  outerRadius={110}
+                                  label={({ name, percent }) =>
+                                    `${name}: ${(percent * 100).toFixed(1)}%`
+                                  }
+                                >
+                                  <Cell fill="#16a34a" />
+                                  <Cell fill="#d6d3d1" />
+                                </Pie>
+                                <Tooltip />
+                                <Legend />
+                              </PieChart>
+                            </ResponsiveContainer>
+
+                            <p className="reports-chart-note">
+                              Completion Rate: {
+                                Number(reportData.orders?.total_orders || 0) > 0
+                                  ? (
+                                      (Number(reportData.orders?.delivered_orders || 0) /
+                                        Number(reportData.orders?.total_orders || 0)) *
+                                      100
+                                    ).toFixed(1)
+                                  : "0.0"
+                              }%
+                            </p>
+                          </div>
+
+                        </div>
+
+                  </section>
+                )}
                 <section
                   className="admin-stats"
                   style={{ margin: "20px 0" }}

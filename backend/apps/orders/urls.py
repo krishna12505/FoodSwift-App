@@ -22,6 +22,7 @@ from .views import (
     AvailableCouponsView,
     DeliveryEarningsView,
     CustomerOrderTrackingView,
+    AdminOrderExportExcelView,
 )
 
 urlpatterns = [
@@ -79,4 +80,7 @@ urlpatterns = [
     path("coupons/", AvailableCouponsView.as_view(), name="available-coupons"),
 
     path("<int:pk>/tracking/",CustomerOrderTrackingView.as_view(),name="customer-order-tracking",),
+
+    path("admin/orders/export-excel/",AdminOrderExportExcelView.as_view(),name="admin-orders-export-excel",),
+
 ]

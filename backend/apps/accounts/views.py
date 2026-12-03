@@ -24,6 +24,7 @@ from .serializers import SavedAddressSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
 from google.oauth2 import id_token
 from google.auth.transport import requests as google_requests
+from django.contrib.auth.hashers import check_password
 
 
 # Register View page
@@ -137,6 +138,51 @@ class ChangePasswordView(APIView):
             status=status.HTTP_400_BAD_REQUEST
         )
 
+class DeleteAccountView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        user = request.user
+        password = request.data.get("password", "")
+
+        # Verify password
+        if not password or not check_password(password, user.password):
+            return Response(
+                {"message": "Incorrect password."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # Check whether the account has protected business records
+        has_orders = user.customer_orders.exists()
+        has_delivery_earnings = user.delivery_earnings.exists()
+        has_restaurants = user.restaurants.exists()
+
+        # Preserve accounts connected to business records
+        if has_orders or has_delivery_earnings or has_restaurants:
+            user.is_active = False
+            user.save(update_fields=["is_active"])
+
+            return Response(
+                {
+                    "message": (
+                        "Your account has been deactivated. "
+                        "Your order and business records have been preserved."
+                    ),
+                    "deactivated": True,
+                },
+                status=status.HTTP_200_OK,
+            )
+
+        # Permanently delete accounts without protected business records
+        user.delete()
+
+        return Response(
+            {
+                "message": "Your account has been permanently deleted.",
+                "deactivated": False,
+            },
+            status=status.HTTP_200_OK,
+        )
 
 class LogoutView(APIView):
     permission_classes = [IsAuthenticated]

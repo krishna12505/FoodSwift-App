@@ -1,7 +1,12 @@
+
 import { useMemo, useState, useRef, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import "./CustomerHome.css";
 import API_BASE_URL from "../config/api";
+
+import useSpeechRecognition, {
+    SPEECH_LANGUAGES,
+} from "../hooks/useSpeechRecognition";
 
 const categories = [
     {
@@ -59,12 +64,37 @@ function CustomerHome() {
     const [selectedCategory, setSelectedCategory] = useState("All");
     const [favorites, setFavorites] = useState([]);
     const [showFavorites, setShowFavorites] = useState(false);
+
+    const [foodItems, setFoodItems] = useState([]);
+    const [loadingFoodItems, setLoadingFoodItems] = useState(false);
+    const [foodSearchError, setFoodSearchError] = useState("");
+
     const [restaurants, setRestaurants] = useState([]);
     const [loadingRestaurants, setLoadingRestaurants] = useState(true);
     const [restaurantError, setRestaurantError] = useState("");
 
     const navigate = useNavigate();
     const categorySliderRef = useRef(null);
+
+    // Voice recognition hook
+    const {
+        language,
+        setLanguage,
+        transcript,
+        interimTranscript,
+        isListening,
+        isSupported,
+        error: speechError,
+        startListening,
+        stopListening,
+    } = useSpeechRecognition();
+
+    // Update search input when voice recognition returns text.
+    useEffect(() => {
+        if (transcript.trim()) {
+            setSearch(transcript.trim());
+        }
+    }, [transcript]);
 
     // Fetch restaurants from Django REST API.
     useEffect(() => {
@@ -100,21 +130,65 @@ function CustomerHome() {
         fetchRestaurants();
     }, []);
 
+    // Search food items from Django REST API.
+    useEffect(() => {
+        const query = search.trim();
+
+        if (!query) {
+            setFoodItems([]);
+            setFoodSearchError("");
+            setLoadingFoodItems(false);
+            return;
+        }
+
+        const controller = new AbortController();
+
+        const timer = setTimeout(async () => {
+            try {
+                setLoadingFoodItems(true);
+                setFoodSearchError("");
+
+                const response = await fetch(
+                    `${API_BASE_URL}/menu/?search=${encodeURIComponent(query)}`,
+                    {
+                        signal: controller.signal,
+                    }
+                );
+
+                if (!response.ok) {
+                    throw new Error("Unable to search food items");
+                }
+
+                const data = await response.json();
+
+                setFoodItems(
+                    Array.isArray(data) ? data : data.results || []
+                );
+            } catch (error) {
+                if (error.name !== "AbortError") {
+                    console.error("Food search error:", error);
+                    setFoodSearchError(
+                        "Unable to search food items."
+                    );
+                    setFoodItems([]);
+                }
+            } finally {
+                if (!controller.signal.aborted) {
+                    setLoadingFoodItems(false);
+                }
+            }
+        }, 400);
+
+        return () => {
+            clearTimeout(timer);
+            controller.abort();
+        };
+    }, [search]);
+
     // Filter restaurants by search, category and favourites.
     const filteredRestaurants = useMemo(() => {
         return restaurants.filter((restaurant) => {
             const query = search.trim().toLowerCase();
-
-            const matchesSearch = [
-                restaurant.name,
-                restaurant.cuisine,
-                restaurant.city,
-                restaurant.address,
-            ]
-                .filter(Boolean)
-                .some((value) =>
-                    value.toLowerCase().includes(query)
-                );
 
             const searchableRestaurantText = [
                 restaurant.name,
@@ -126,6 +200,9 @@ function CustomerHome() {
                 .filter(Boolean)
                 .join(" ")
                 .toLowerCase();
+
+            const matchesSearch =
+                !query || searchableRestaurantText.includes(query);
 
             const matchesCategory =
                 selectedCategory === "All" ||
@@ -179,10 +256,7 @@ function CustomerHome() {
         <main className="customer-home">
 
             {/* HOME SECTION */}
-            <section
-                id="home"
-                className="foodswift-hero"
-            >
+            <section id="home" className="foodswift-hero">
                 <div className="hero-copy">
                     <span className="hero-eyebrow">
                         DISCOVER THE TASTE OF HYDERABAD
@@ -204,21 +278,125 @@ function CustomerHome() {
 
                         <input
                             type="search"
-                            placeholder="Search restaurants or locations..."
+                            placeholder="Search biryani, pizza, dosa or restaurants..."
                             value={search}
                             onChange={(event) =>
                                 setSearch(event.target.value)
                             }
-                            aria-label="Search restaurants or locations"
+                            aria-label="Search restaurants or food items"
                         />
 
                         <button
                             type="button"
+                            className={`voice-search-button ${
+                                isListening ? "listening" : ""
+                            }`}
+                            onClick={
+                                isListening
+                                    ? stopListening
+                                    : startListening
+                            }
+                            disabled={!isSupported}
+                            aria-label={
+                                isListening
+                                    ? "Stop voice search"
+                                    : "Start voice search"
+                            }
+                            aria-pressed={isListening}
+                            title={
+                                !isSupported
+                                    ? "Voice search is not supported in this browser"
+                                    : "Voice search"
+                            }
+                        >
+                            <svg
+                                viewBox="0 0 24 24"
+                                aria-hidden="true"
+                                width="21"
+                                height="21"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                            >
+                                <rect
+                                    x="9"
+                                    y="2"
+                                    width="6"
+                                    height="12"
+                                    rx="3"
+                                />
+                                <path d="M5 10v2a7 7 0 0 0 14 0v-2" />
+                                <path d="M12 19v3M8 22h8" />
+                            </svg>
+                        </button>
+
+                        <button
+                            type="button"
+                            className="find-food-button"
                             onClick={scrollToRestaurants}
                         >
                             Find food
                         </button>
                     </div>
+
+                    {/* Voice language selection */}
+                    <div className="voice-language-row">
+                        <label htmlFor="voice-language">
+                            Voice language
+                        </label>
+
+                        <select
+                            id="voice-language"
+                            value={language}
+                            onChange={(event) =>
+                                setLanguage(event.target.value)
+                            }
+                            disabled={isListening}
+                        >
+                            {SPEECH_LANGUAGES.map((item) => (
+                                <option
+                                    key={item.value}
+                                    value={item.value}
+                                >
+                                    {item.label}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+
+                    {/* Voice recognition feedback */}
+                    {(isListening || interimTranscript || speechError) && (
+                        <div
+                            className={`voice-search-feedback ${
+                                isListening ? "is-listening" : ""
+                            }`}
+                            role="status"
+                            aria-live="polite"
+                        >
+                            {isListening && (
+                                <span>Listening... Speak now.</span>
+                            )}
+
+                            {interimTranscript && (
+                                <span>{interimTranscript}</span>
+                            )}
+
+                            {speechError && (
+                                <span className="voice-error" role="alert">
+                                    {speechError}
+                                </span>
+                            )}
+                        </div>
+                    )}
+
+                    {!isSupported && (
+                        <p className="voice-unsupported">
+                            Voice search is unavailable in this browser.
+                            Try Google Chrome.
+                        </p>
+                    )}
 
                     <div className="hero-trust">
                         <span>Fresh choices</span>
@@ -248,10 +426,7 @@ function CustomerHome() {
             </section>
 
             {/* EXPLORE CATEGORIES SECTION */}
-            <section
-                id="categories"
-                className="category-section"
-            >
+            <section id="categories" className="category-section">
                 <div className="category-heading">
                     <div>
                         <h2>Explore Categories</h2>
@@ -316,6 +491,112 @@ function CustomerHome() {
                 </div>
             </section>
 
+            {/* FOOD SEARCH RESULTS */}
+            {search.trim() && (
+                <section className="food-search-section">
+                    <div className="restaurant-section-header">
+                        <div>
+                            <span className="section-kicker">
+                                FOOD SEARCH RESULTS
+                            </span>
+
+                            <h2>Food matching "{search}"</h2>
+
+                            <p>
+                                Discover dishes available at FoodSwift
+                                restaurants.
+                            </p>
+                        </div>
+                    </div>
+
+                    {loadingFoodItems && (
+                        <p className="restaurant-message">
+                            Searching food items...
+                        </p>
+                    )}
+
+                    {foodSearchError && (
+                        <p className="restaurant-error">
+                            {foodSearchError}
+                        </p>
+                    )}
+
+                    {!loadingFoodItems &&
+                        !foodSearchError &&
+                        foodItems.length === 0 && (
+                            <p className="restaurant-message">
+                                No dishes found for "{search}".
+                                Try another food name.
+                            </p>
+                        )}
+
+                    {!loadingFoodItems && foodItems.length > 0 && (
+                        <div className="restaurant-grid">
+                            {foodItems.map((item) => (
+                                <article
+                                    className="restaurant-card"
+                                    key={item.id}
+                                >
+                                    <div className="restaurant-image-wrap">
+                                        <img
+                                            className="restaurant-image"
+                                            src={
+                                                item.image ||
+                                                "/images/restaurant-placeholder.jpg"
+                                            }
+                                            alt={item.name}
+                                            onError={(event) => {
+                                                event.currentTarget.onerror = null;
+                                                event.currentTarget.src =
+                                                    "/images/restaurant-placeholder.jpg";
+                                            }}
+                                        />
+
+                                        <span className="restaurant-status restaurant-open">
+                                            Available
+                                        </span>
+                                    </div>
+
+                                    <div className="restaurant-card-content">
+                                        <h3>{item.name}</h3>
+
+                                        <p className="restaurant-cuisine">
+                                            {item.restaurant_name}
+                                        </p>
+
+                                        <p className="restaurant-location">
+                                            {item.category}
+                                        </p>
+
+                                        <div className="restaurant-card-meta">
+                                            <span>₹{item.price}</span>
+
+                                            <span>
+                                                {item.food_type === "veg"
+                                                    ? "Vegetarian"
+                                                    : "Non-Vegetarian"}
+                                            </span>
+                                        </div>
+
+                                        <button
+                                            type="button"
+                                            className="view-menu-button"
+                                            onClick={() =>
+                                                navigate(
+                                                    `/menu?restaurant=${item.restaurant}`
+                                                )
+                                            }
+                                        >
+                                            View Restaurant Menu →
+                                        </button>
+                                    </div>
+                                </article>
+                            ))}
+                        </div>
+                    )}
+                </section>
+            )}
+
             {/* RESTAURANTS SECTION */}
             <section
                 id="restaurants"
@@ -365,13 +646,15 @@ function CustomerHome() {
 
                 {!loadingRestaurants &&
                     !restaurantError &&
-                    filteredRestaurants.length === 0 && (
+                    filteredRestaurants.length === 0 &&
+                    (!search.trim() ||
+                        selectedCategory !== "All" ||
+                        showFavorites) && (
                         <p className="restaurant-message">
                             {showFavorites
                                 ? "You haven't added any favourite restaurants yet."
-                                : search.trim() ||
-                                  selectedCategory !== "All"
-                                ? "No restaurants match your search or category."
+                                : selectedCategory !== "All"
+                                ? "No restaurants found in this category."
                                 : "No restaurants available right now."}
                         </p>
                     )}
@@ -407,9 +690,7 @@ function CustomerHome() {
                                                 alt={restaurant.name}
                                                 loading="lazy"
                                                 onError={(event) => {
-                                                    event.currentTarget.onerror =
-                                                        null;
-
+                                                    event.currentTarget.onerror = null;
                                                     event.currentTarget.src =
                                                         "/images/restaurant-placeholder.jpg";
                                                 }}

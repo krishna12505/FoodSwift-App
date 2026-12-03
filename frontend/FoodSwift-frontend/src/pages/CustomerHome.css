@@ -1458,3 +1458,403 @@
   cursor: not-allowed;
   transform: none;
 }
+
+
+/* =========================================
+   FOODSWIFT MULTILINGUAL VOICE SEARCH
+========================================= */
+
+.hero-search .voice-search-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid #f2d8c5;
+    border-radius: 11px;
+    background: #fff7f1;
+    color: #ea580c;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.hero-search .voice-search-button:hover {
+    border-color: #f97316;
+    background: #ffeadb;
+    color: #c2410c;
+    transform: translateY(-1px);
+}
+
+.hero-search .voice-search-button.listening {
+    border-color: #ef4444;
+    background: #fff0f0;
+    color: #dc2626;
+    animation: voice-pulse 1.3s infinite;
+}
+
+.hero-search .voice-search-button:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+    transform: none;
+}
+
+.hero-search .find-food-button {
+    flex-shrink: 0;
+}
+
+.voice-language-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 13px;
+    color: #655b52;
+    font-size: 12px;
+    font-weight: 650;
+}
+
+.voice-language-row select {
+    max-width: 190px;
+    padding: 8px 12px;
+    border: 1px solid #f0dccc;
+    border-radius: 9px;
+    background: #fff;
+    color: #40352d;
+    font: inherit;
+    cursor: pointer;
+}
+
+.voice-language-row select:focus-visible {
+    outline: 3px solid rgba(249, 115, 22, 0.25);
+    outline-offset: 2px;
+}
+
+.voice-language-row select:disabled {
+    cursor: not-allowed;
+    opacity: 0.65;
+}
+
+.voice-search-feedback {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    margin-top: 12px;
+    color: #655b52;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.voice-search-feedback.is-listening {
+    color: #c2410c;
+    font-weight: 700;
+}
+
+.voice-error {
+    color: #dc2626;
+    font-weight: 600;
+}
+
+.voice-unsupported {
+    margin: 10px 0 0;
+    color: #b45309;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+@keyframes voice-pulse {
+    0% {
+        box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.25);
+    }
+
+    70% {
+        box-shadow: 0 0 0 8px rgba(239, 68, 68, 0);
+    }
+
+    100% {
+        box-shadow: 0 0 0 0 rgba(239, 68, 68, 0);
+    }
+}
+
+@media (max-width: 700px) {
+    .hero-search {
+        gap: 7px;
+        padding-left: 10px;
+    }
+
+    .hero-search .voice-search-button {
+        width: 38px;
+        height: 40px;
+    }
+
+    .hero-search .voice-search-button svg {
+        width: 18px;
+        height: 18px;
+    }
+
+    .hero-search .find-food-button {
+        padding: 12px 10px;
+        font-size: 11px;
+    }
+
+    .voice-language-row {
+        flex-wrap: wrap;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .hero-search .voice-search-button.listening {
+        animation: none;
+    }
+}
+
+
+/* ========================================
+   FOOD SEARCH RESULTS SECTION
+======================================== */
+
+
+.food-search-section {
+    width: 100%;
+    margin: 0;
+    padding: 56px 6%;
+    background: var(--fs-cream);
+    scroll-margin-top: 90px;
+}
+
+/* Search section heading */
+
+.food-search-section .restaurant-section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    margin-bottom: 28px;
+}
+
+.food-search-section .section-kicker {
+    display: inline-block;
+    margin-bottom: 8px;
+    color: var(--fs-orange-dark);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+}
+
+.food-search-section .restaurant-section-header h2 {
+    margin: 8px 0;
+    color: #242424;
+    font-size: clamp(24px, 3vw, 32px);
+    font-weight: 750;
+}
+
+.food-search-section .restaurant-section-header p {
+    margin: 0;
+    color: var(--fs-muted);
+    font-size: 14px;
+    line-height: 1.7;
+}
+
+/* Loading, error and empty messages */
+
+.food-search-section .restaurant-message {
+    padding: 22px 0;
+    color: var(--fs-muted);
+    text-align: center;
+    font-size: 14px;
+}
+
+.food-search-section .restaurant-error {
+    padding: 16px;
+    border-radius: 10px;
+    background: #fff1f0;
+    color: #c43e32;
+    text-align: center;
+    font-size: 14px;
+}
+
+/* Food results grid - same as restaurant grid */
+
+.food-search-section .restaurant-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 26px;
+}
+
+/* Food result cards */
+
+.food-search-section .restaurant-card {
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid #f0f0f0;
+    border-radius: 18px;
+    background: #ffffff;
+    box-shadow: 0 5px 20px rgba(0, 0, 0, 0.045);
+    transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+.food-search-section .restaurant-card:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.09);
+}
+
+/* Food image */
+
+.food-search-section .restaurant-image-wrap {
+    position: relative;
+    height: 210px;
+    overflow: hidden;
+    background: #f5f1ec;
+}
+
+.food-search-section .restaurant-image {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.4s ease;
+}
+
+.food-search-section .restaurant-card:hover .restaurant-image {
+    transform: scale(1.045);
+}
+
+/* Availability status */
+
+.food-search-section .restaurant-status {
+    position: absolute;
+    top: 13px;
+    left: 13px;
+    padding: 7px 11px;
+    border-radius: 20px;
+    background: #e8f6ed;
+    color: #16834b;
+    font-size: 11px;
+    font-weight: 750;
+}
+
+/* Food card content */
+
+.food-search-section .restaurant-card-content {
+    padding: 19px;
+}
+
+.food-search-section .restaurant-card-content h3 {
+    margin: 0 0 7px;
+    color: #252525;
+    font-size: 20px;
+    font-weight: 750;
+}
+
+.food-search-section .restaurant-cuisine {
+    margin: 0 0 9px;
+    color: #f07820;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.food-search-section .restaurant-location {
+    margin: 0;
+    color: #666;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+/* Price and food type */
+
+.food-search-section .restaurant-card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 9px;
+    margin-top: 16px;
+    padding-top: 13px;
+    border-top: 1px solid #f0f0f0;
+    color: #555;
+    font-size: 12px;
+    font-weight: 650;
+}
+
+/* View menu button */
+
+.food-search-section .view-menu-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    margin-top: 17px;
+    padding: 12px 15px;
+    border: none;
+    border-radius: 9px;
+    background: linear-gradient(110deg, #ff9800, #ff7200);
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.food-search-section .view-menu-button:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 7px 18px rgba(255, 122, 0, 0.25);
+}
+
+/* ========================================
+   RESPONSIVE DESIGN
+======================================== */
+
+@media (max-width: 1000px) {
+    .food-search-section {
+        padding: 45px 5%;
+    }
+
+    .food-search-section .restaurant-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 700px) {
+    .food-search-section {
+        padding: 36px 5%;
+    }
+
+    .food-search-section .restaurant-section-header h2 {
+        font-size: 23px;
+    }
+
+    .food-search-section .restaurant-section-header p {
+        font-size: 12px;
+    }
+
+    .food-search-section .restaurant-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 13px;
+    }
+
+    .food-search-section .restaurant-image-wrap {
+        height: 150px;
+    }
+
+    .food-search-section .restaurant-card-content {
+        padding: 12px 10px;
+    }
+
+    .food-search-section .restaurant-card-content h3 {
+        font-size: 15px;
+    }
+}
+
+@media (max-width: 480px) {
+    .food-search-section .restaurant-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .food-search-section .restaurant-image-wrap {
+        height: 205px;
+    }
+
+    .food-search-section .restaurant-card-content {
+        padding: 16px;
+    }
+}

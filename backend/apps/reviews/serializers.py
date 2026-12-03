@@ -3,9 +3,9 @@ from rest_framework import serializers
 from .models import FoodRating, OrderFeedback
 
 
-# ==========================================
+
 # FOOD ITEM RATING SERIALIZER
-# ==========================================
+
 
 class FoodRatingSerializer(serializers.ModelSerializer):
 
@@ -59,9 +59,9 @@ class FoodRatingSerializer(serializers.ModelSerializer):
         return value
 
 
-# ==========================================
+
 # ORDER FEEDBACK SERIALIZER
-# ==========================================
+
 
 class OrderFeedbackSerializer(serializers.ModelSerializer):
 

@@ -36,9 +36,9 @@ from .serializers import (
 logger = logging.getLogger(__name__)
 
 
-# ==========================================
+
 # N8N FEEDBACK WEBHOOK
-# ==========================================
+
 
 def send_foodswift_feedback_webhook(feedback):
 
@@ -90,9 +90,7 @@ def send_foodswift_feedback_webhook(feedback):
         )
 
 
-# ==========================================
 # FOOD ITEM RATING
-# ==========================================
 
 class FoodRatingView(APIView):
 

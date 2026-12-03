@@ -3,9 +3,9 @@ from django.conf import settings
 from django.db import models
 
 
-# ==========================================
+
 # FOOD ITEM RATING
-# ==========================================
+
 
 class FoodRating(models.Model):
 
@@ -48,9 +48,9 @@ class FoodRating(models.Model):
         return f"{self.food_item.name}: {self.rating}/5"
 
 
-# ==========================================
+
 # ORDER FEEDBACK
-# ==========================================
+
 
 class OrderFeedback(models.Model):
 

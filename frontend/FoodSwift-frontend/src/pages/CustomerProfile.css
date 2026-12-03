@@ -281,3 +281,113 @@
     gap: 22px;
   }
 }
+
+/* DELETE ACCOUNT SECTION */
+
+.delete-account-section {
+  margin-top: 30px;
+  padding-top: 26px;
+  border-top: 1px solid #f0e7df;
+}
+
+.delete-account-button {
+  padding: 12px 18px;
+  border: none;
+  border-radius: 9px;
+  background: #dc2626;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.delete-account-button:hover {
+  background: #b91c1c;
+  transform: translateY(-1px);
+}
+
+.delete-account-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.delete-account-form {
+  display: grid;
+  gap: 12px;
+  max-width: 480px;
+  margin-top: 20px;
+}
+
+.delete-account-form label {
+  color: #555;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.delete-account-form input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 13px 14px;
+  border: 1px solid #e7ddd4;
+  border-radius: 9px;
+  outline: none;
+  background: #fff;
+  color: #292929;
+  font: inherit;
+}
+
+.delete-account-form input:focus {
+  border-color: #dc2626;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.1);
+}
+
+.delete-account-warning {
+  padding: 16px;
+  border: 1px solid #fecaca;
+  border-radius: 10px;
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.delete-account-warning strong {
+  font-size: 14px;
+}
+
+.delete-account-warning p {
+  margin: 7px 0 0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.delete-account-error,
+.delete-account-success {
+  margin: 14px 0;
+  padding: 11px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.delete-account-error {
+  border: 1px solid #fecaca;
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.delete-account-success {
+  border: 1px solid #bbf7d0;
+  background: #f0fdf4;
+  color: #15803d;
+}
+
+@media (max-width: 520px) {
+  .delete-account-form .profile-form-actions {
+    flex-direction: column-reverse;
+  }
+
+  .delete-account-form .profile-form-actions button {
+    width: 100%;
+  }
+}

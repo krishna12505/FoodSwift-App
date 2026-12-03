@@ -12,6 +12,7 @@ from django.db.models import Count, Sum, Q
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 from django.utils.dateparse import parse_date
+from .services.admin_analytics import build_admin_report
 
 from rest_framework import generics, serializers, status
 from rest_framework.exceptions import (
@@ -37,6 +38,11 @@ from .models import (
     DeliveryEarning,
 )
 from .serializers import OrderSerializer, CouponSerializer
+from io import BytesIO
+from django.http import HttpResponse
+from openpyxl import Workbook
+from openpyxl.styles import Font, PatternFill, Alignment
+from openpyxl.utils import get_column_letter
 
 logger = logging.getLogger(__name__)
 def send_foodswift_order_webhook(order):
@@ -74,7 +80,7 @@ def send_foodswift_order_webhook(order):
                       method = "POST",
                       )
     try:
-        with urlopen(request,timeout = 5) as response:
+        with urlopen(request, timeout=20) as response:
             logger.info(
                 "FoodSwift webhook sent. Order ID: %s, HTTP status: %s",
                 order.id,
@@ -129,7 +135,7 @@ def send_foodswift_payment_webhook(order):
     )
 
     try:
-        with urlopen(request, timeout=5) as response:
+        with urlopen(request, timeout=20) as response:
             logger.info(
                 "Payment webhook sent. Order ID: %s, HTTP status: %s",
                 order.id,
@@ -1124,14 +1130,23 @@ class AdminOrderListView(APIView):
         return Response(order_data)
 
 
-class AdminReportsView(APIView):
+class AdminOrderExportExcelView(APIView):
     permission_classes = [IsAdminUser]
 
     def get(self, request):
-        User = get_user_model()
-        today = timezone.localdate()
+        # Get all orders with related database records.
+        orders = (
+            Order.objects
+            .select_related(
+                "customer",
+                "restaurant",
+                "delivery_partner",
+            )
+            .prefetch_related("items")
+            .order_by("-created_at")
+        )
 
-        # Validate optional date filters.
+        # Optional date filters: ?start_date=2026-12-01&end_date=2026-12-02
         start_value = request.query_params.get("start_date")
         end_value = request.query_params.get("end_date")
 
@@ -1156,230 +1171,175 @@ class AdminReportsView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Orders within the selected date range.
-        orders = Order.objects.all()
-
         if start_date:
             orders = orders.filter(created_at__date__gte=start_date)
 
         if end_date:
             orders = orders.filter(created_at__date__lte=end_date)
 
-        # Order totals and average order value.
-        order_summary = orders.aggregate(
-            total_orders=Count("id"),
-            delivered_orders=Count(
-                "id",
-                filter=Q(status=Order.Status.DELIVERED),
-            ),
-            cancelled_orders=Count(
-                "id",
-                filter=Q(status=Order.Status.CANCELLED),
-            ),
-            total_order_value=Sum("total_amount"),
-        )
+        # Create Excel workbook.
+        workbook = Workbook()
 
-        total_orders = order_summary["total_orders"] or 0
+        # Sheet 1: Order summary.
+        sheet = workbook.active
+        sheet.title = "Orders"
 
-        total_order_value = (
-            order_summary.pop("total_order_value")
-            or Decimal("0.00")
-        )
+        headers = [
+            "Order ID",
+            "Customer",
+            "Customer Email",
+            "Restaurant",
+            "Delivery Partner",
+            "Subtotal",
+            "Discount",
+            "Delivery Fee",
+            "Total Amount",
+            "Order Status",
+            "Payment Status",
+            "Payment Method",
+            "Order Date",
+        ]
 
-        average_order_value = (
-            total_order_value / total_orders
-            if total_orders
-            else Decimal("0.00")
-        )
+        sheet.append(headers)
 
-        # FoodSwift's demo commission rate is 20%.
-        # Only payments marked as paid contribute to commission.
-        commission_rate = Decimal("0.20")
-
-        paid_orders = orders.filter(
-            payment_status=Order.PaymentStatus.PAID
-        )
-
-        paid_summary = paid_orders.aggregate(
-            paid_order_value=Sum("total_amount"),
-            paid_food_subtotal=Sum("subtotal"),
-        )
-
-        paid_order_value = (
-            paid_summary["paid_order_value"] or Decimal("0.00")
-        )
-        paid_food_subtotal = (
-            paid_summary["paid_food_subtotal"] or Decimal("0.00")
-        )
-
-        # Commission excludes delivery fees.
-        revenue = paid_food_subtotal * commission_rate
-        restaurant_payable = paid_food_subtotal - revenue
-
-        # Payment summary for the selected date range.
-        refunded_amount = (
-            orders.filter(
-                payment_status=Order.PaymentStatus.REFUNDED
-            ).aggregate(
-                total=Sum("total_amount")
-            )["total"] or Decimal("0.00")
-        )
-
-        payment_summary = {
-            "paid_orders": paid_orders.count(),
-            "pending_payments": orders.filter(
-                payment_status=Order.PaymentStatus.PENDING
-            ).count(),
-            "failed_payments": orders.filter(
-                payment_status=Order.PaymentStatus.FAILED
-            ).count(),
-            "refunded_amount": str(
-                refunded_amount.quantize(Decimal("0.01"))
-            ),
-        }
-
-        # Order status breakdown.
-        status_counts = (
-            orders.values("status")
-            .annotate(count=Count("id"))
-            .order_by("status")
-        )
-
-        status_breakdown = {
-            choice.value: 0 for choice in Order.Status
-        }
-
-        for item in status_counts:
-            status_breakdown[item["status"]] = item["count"]
-
-        # Registered users by role.
-        customer_count = User.objects.filter(role="customer").count()
-
-        users_by_role = {
-            "customers": customer_count,
-            "total_customers": customer_count,
-            "restaurant_owners": User.objects.filter(
-                role="restaurant_owner"
-            ).count(),
-            "delivery_partners": User.objects.filter(
-                role="delivery_partner"
-            ).count(),
-            "total_users": User.objects.count(),
-        }
-
-        # Restaurant count.
-        restaurant_count = Restaurant.objects.count()
-
-        # Daily order and commission trends.
-        if start_date or end_date:
-            trend_start = start_date or end_date
-            trend_end = end_date or start_date
-        else:
-            trend_start = today - timedelta(days=6)
-            trend_end = today
-
-        trend_orders = Order.objects.filter(
-            created_at__date__gte=trend_start,
-            created_at__date__lte=trend_end,
-        )
-
-        daily_rows = (
-            trend_orders
-            .annotate(day=TruncDate("created_at"))
-            .values("day")
-            .annotate(
-                orders=Count("id"),
-                paid_food_subtotal=Sum(
-                    "subtotal",
-                    filter=Q(
-                        payment_status=Order.PaymentStatus.PAID
-                    ),
+        for order in orders:
+            sheet.append([
+                order.id,
+                order.customer.name or order.customer.get_username(),
+                order.customer.email,
+                order.restaurant.name,
+                (
+                    order.delivery_partner.name
+                    if order.delivery_partner else "Not Assigned"
                 ),
-            )
-            .order_by("day")
+                float(order.subtotal),
+                float(order.discount_amount),
+                float(order.delivery_fee),
+                float(order.total_amount),
+                order.get_status_display(),
+                order.get_payment_status_display(),
+                order.payment_method,
+                timezone.localtime(order.created_at).replace(tzinfo=None),
+            ])
+
+        # Sheet 2: Individual food items.
+        items_sheet = workbook.create_sheet("Order Items")
+
+        items_sheet.append([
+            "Order ID",
+            "Food Item",
+            "Unit Price",
+            "Quantity",
+            "Line Total",
+        ])
+
+        for order in orders:
+            for item in order.items.all():
+                items_sheet.append([
+                    order.id,
+                    item.item_name,
+                    float(item.unit_price),
+                    item.quantity,
+                    float(item.line_total),
+                ])
+
+        # Format both sheets.
+        for ws in workbook.worksheets:
+            ws.freeze_panes = "A2"
+            ws.auto_filter.ref = ws.dimensions
+
+            for cell in ws[1]:
+                cell.font = Font(bold=True, color="FFFFFF")
+                cell.fill = PatternFill(
+                    fill_type="solid",
+                    fgColor="F97316",
+                )
+                cell.alignment = Alignment(horizontal="center")
+
+            for column_cells in ws.columns:
+                column_letter = get_column_letter(
+                    column_cells[0].column
+                )
+
+                max_length = max(
+                    len(str(cell.value or ""))
+                    for cell in column_cells
+                )
+
+                ws.column_dimensions[column_letter].width = min(
+                    max_length + 3,
+                    35,
+                )
+
+        # Format monetary columns.
+        for row in sheet.iter_rows(min_row=2):
+            for cell in row[5:9]:
+                cell.number_format = '"₹"#,##0.00'
+
+        for row in items_sheet.iter_rows(min_row=2):
+            for cell in (row[2], row[4]):
+                cell.number_format = '"₹"#,##0.00'
+
+        # Save workbook in memory.
+        output = BytesIO()
+        workbook.save(output)
+        output.seek(0)
+
+        # Return downloadable Excel file.
+        response = HttpResponse(
+            output.getvalue(),
+            content_type=(
+                "application/vnd.openxmlformats-officedocument."
+                "spreadsheetml.sheet"
+            ),
         )
 
-        daily_counts = {
-            row["day"].isoformat(): {
-                "orders": row["orders"],
-                "paid_food_subtotal": (
-                    row["paid_food_subtotal"] or Decimal("0.00")
-                ),
-            }
-            for row in daily_rows
-        }
+        response["Content-Disposition"] = (
+            'attachment; filename="FoodSwift_Orders.xlsx"'
+        )
 
-        daily_trend = []
-        current_day = trend_start
+        return response
 
-        while current_day <= trend_end:
-            day_key = current_day.isoformat()
-            day_data = daily_counts.get(
-                day_key,
-                {
-                    "orders": 0,
-                    "paid_food_subtotal": Decimal("0.00"),
-                },
+
+
+class AdminReportsView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def get(self, request):
+        start_value = request.query_params.get("start_date")
+        end_value = request.query_params.get("end_date")
+
+        start_date = parse_date(start_value) if start_value else None
+        end_date = parse_date(end_value) if end_value else None
+
+        if start_value and not start_date:
+            return Response(
+                {"detail": "Invalid start_date. Use YYYY-MM-DD."},
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
-            day_revenue = (
-                day_data["paid_food_subtotal"] * commission_rate
+        if end_value and not end_date:
+            return Response(
+                {"detail": "Invalid end_date. Use YYYY-MM-DD."},
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
-            daily_trend.append({
-                "date": day_key,
-                "orders": day_data["orders"],
-                "revenue": str(
-                    day_revenue.quantize(Decimal("0.01"))
-                ),
-            })
+        if start_date and end_date and start_date > end_date:
+            return Response(
+                {"detail": "start_date cannot be after end_date."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
-            current_day += timedelta(days=1)
+        report = build_admin_report(
+            start_date=start_date.isoformat() if start_date else None,
+            end_date=end_date.isoformat() if end_date else None,
+        )
 
-        # Response field names match the Admin Reports frontend.
-        return Response({
-            "date_range": {
-                "start_date": (
-                    start_date.isoformat() if start_date else None
-                ),
-                "end_date": (
-                    end_date.isoformat() if end_date else None
-                ),
-            },
-            "orders": {
-                **order_summary,
-                "average_order_value": str(
-                    average_order_value.quantize(Decimal("0.01"))
-                ),
-                "revenue": str(
-                    revenue.quantize(Decimal("0.01"))
-                ),
-                "total_revenue": str(
-                    revenue.quantize(Decimal("0.01"))
-                ),
-                "commission_rate": "20%",
-                "paid_orders": paid_orders.count(),
-                "paid_order_value": str(
-                    paid_order_value.quantize(Decimal("0.01"))
-                ),
-                "foodswift_commission": str(
-                    revenue.quantize(Decimal("0.01"))
-                ),
-                "restaurant_payable": str(
-                    restaurant_payable.quantize(Decimal("0.01"))
-                ),
-            },
-            "users": users_by_role,
-            "payments": payment_summary,
-            "restaurants": {
-                "total": restaurant_count,
-                # Temporary fallback until the Restaurant model's
-                # active/inactive field is confirmed.
-                "active_restaurants": restaurant_count,
-            },
-            "status_breakdown": status_breakdown,
-            "daily_trend": daily_trend,
-        })
+        return Response(
+            report,
+            status=status.HTTP_200_OK,
+        )
+
 
 
 class N8nAbandonedCartListView(APIView):
@@ -1513,7 +1473,7 @@ def send_foodswift_delivery_webhook(order):
     )
 
     try:
-        with urlopen(request, timeout=5) as response:
+        with urlopen(request, timeout=20) as response:
             logger.info(
                 "Delivery webhook sent. Order ID: %s, HTTP status: %s",
                 order.id,

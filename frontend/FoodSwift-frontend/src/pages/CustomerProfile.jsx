@@ -29,6 +29,11 @@ function CustomerProfile() {
   const [passwordSaving, setPasswordSaving] = useState(false);
   const [passwordMessage, setPasswordMessage] = useState("");
   const [passwordError, setPasswordError] = useState("");
+  const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false);
+  const [deletePassword, setDeletePassword] = useState("");
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const [deleteMessage, setDeleteMessage] = useState("");
 
   // Load the latest profile from Django.
   useEffect(() => {
@@ -201,6 +206,67 @@ function CustomerProfile() {
       );
     } finally {
       setPasswordSaving(false);
+    }
+  };
+
+  // Delete or deactivate the logged-in user's account.
+  const handleDeleteAccount = async (event) => {
+    event.preventDefault();
+
+    setDeleteError("");
+    setDeleteMessage("");
+
+    const token = localStorage.getItem("accessToken");
+
+    if (!token) {
+      setDeleteError("Please log in again.");
+      return;
+    }
+
+    setDeleteLoading(true);
+
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/account/delete-account/`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            password: deletePassword,
+          }),
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setDeleteError(
+          data.message || "Unable to delete your account."
+        );
+        return;
+      }
+
+      setDeleteMessage(data.message);
+
+      localStorage.removeItem("accessToken");
+      localStorage.removeItem("refreshToken");
+      localStorage.removeItem("user");
+
+      window.dispatchEvent(new Event("foodswift-auth-changed"));
+
+      setTimeout(() => {
+        navigate("/");
+        window.location.reload();
+      }, 1500);
+
+    } catch (err) {
+      console.error("Delete account error:", err);
+      setDeleteError("Cannot connect to the server.");
+    } finally {
+      setDeleteLoading(false);
     }
   };
 
@@ -448,7 +514,99 @@ function CustomerProfile() {
                 </div>
             </form>
             </div>
+                        {/* Delete Account Section */}
+            <div className="delete-account-section">
+              <div className="profile-details-heading">
+                <div>
+                  <h2>Delete Account</h2>
+                  <p>
+                    Close your FoodSwift account. Business and order records
+                    will be preserved where required.
+                  </p>
+                </div>
+              </div>
 
+              {deleteError && (
+                <p className="delete-account-error" role="alert">
+                  {deleteError}
+                </p>
+              )}
+
+              {deleteMessage && (
+                <p className="delete-account-success" role="status">
+                  {deleteMessage}
+                </p>
+              )}
+
+              {!showDeleteConfirmation ? (
+                <button
+                  type="button"
+                  className="delete-account-button"
+                  onClick={() => {
+                    setDeleteError("");
+                    setDeleteMessage("");
+                    setDeletePassword("");
+                    setShowDeleteConfirmation(true);
+                  }}
+                >
+                  Delete My Account
+                </button>
+              ) : (
+                <form
+                  onSubmit={handleDeleteAccount}
+                  className="delete-account-form"
+                >
+                  <div className="delete-account-warning">
+                    <strong>Are you sure?</strong>
+                    <p>
+                      Your account may be permanently deleted or deactivated
+                      depending on your FoodSwift records.
+                    </p>
+                  </div>
+
+                  <label htmlFor="delete-account-password">
+                    Enter Your Password
+                  </label>
+
+                  <input
+                    id="delete-account-password"
+                    type="password"
+                    value={deletePassword}
+                    onChange={(event) =>
+                      setDeletePassword(event.target.value)
+                    }
+                    placeholder="Enter your current password"
+                    autoComplete="current-password"
+                    required
+                  />
+
+                  <div className="profile-form-actions">
+                    <button
+                      type="button"
+                      className="profile-cancel-button"
+                      disabled={deleteLoading}
+                      onClick={() => {
+                        setShowDeleteConfirmation(false);
+                        setDeletePassword("");
+                        setDeleteError("");
+                      }}
+                    >
+                      Cancel
+                    </button>
+
+                    <button
+                      type="submit"
+                      className="delete-account-button"
+                      disabled={deleteLoading}
+                    >
+                      {deleteLoading
+                        ? "Processing..."
+                        : "Confirm Delete Account"}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
         </section>
       </div>
     </main>
