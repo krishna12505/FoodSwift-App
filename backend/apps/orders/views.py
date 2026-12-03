@@ -1438,10 +1438,14 @@ def send_foodswift_delivery_webhook(order):
             "Delivery webhook URL or secret is not configured."
         )
         return
-
+    frontend_url = os.getenv(
+            "FRONTEND_URL",
+            "http://localhost:5173"
+        ).rstrip("/")
     payload = {
         "event": "order.delivered",
         "order_id": order.id,
+        "rating_url": f"{frontend_url}/rate-order/{order.id}",
         "customer_name": order.customer.name,
         "customer_email": order.customer.email,
         "restaurant_name": order.restaurant.name,
