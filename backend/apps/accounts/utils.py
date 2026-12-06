@@ -1,9 +1,9 @@
 
 import secrets
+import requests
 from datetime import timedelta
 
 from django.conf import settings
-from django.core.mail import send_mail
 from django.utils import timezone
 from django.contrib.auth.hashers import make_password, check_password
 from django.db import transaction
@@ -14,6 +14,54 @@ from .models import EmailOTPVerification
 OTP_EXPIRY_MINUTES = 5
 OTP_RESEND_COOLDOWN_SECONDS = 60
 OTP_MAX_ATTEMPTS = 5
+
+
+# =========================================
+# BREVO EMAIL SENDING FUNCTION
+# =========================================
+
+def send_brevo_email(subject, message, recipient_email):
+
+    if not settings.BREVO_API_KEY:
+        raise ValueError(
+            "BREVO_API_KEY is not configured."
+        )
+
+    payload = {
+        "sender": {
+            "name": settings.BREVO_SENDER_NAME,
+            "email": settings.BREVO_SENDER_EMAIL,
+        },
+        "to": [
+            {
+                "email": recipient_email,
+            }
+        ],
+        "subject": subject,
+        "textContent": message,
+    }
+
+    headers = {
+        "accept": "application/json",
+        "api-key": settings.BREVO_API_KEY,
+        "content-type": "application/json",
+    }
+
+    response = requests.post(
+        settings.BREVO_API_URL,
+        json=payload,
+        headers=headers,
+        timeout=settings.BREVO_API_TIMEOUT,
+    )
+
+    if not response.ok:
+        raise RuntimeError(
+            f"Brevo email delivery failed: "
+            f"HTTP {response.status_code} - "
+            f"{response.text[:500]}"
+        )
+
+    return 1
 
 
 # =========================================
@@ -33,12 +81,10 @@ def send_welcome_email(account):
         "FoodSwift Team"
     )
 
-    return send_mail(
+    return send_brevo_email(
         subject,
         message,
-        settings.DEFAULT_FROM_EMAIL,
-        [account.email],
-        fail_silently=False,
+        account.email,
     )
 
 
@@ -91,8 +137,8 @@ def create_email_otp(registration):
 
     otp = generate_email_otp()
 
-    # Create the replacement OTP without deleting
-    # the previous one yet.
+    # Create replacement OTP without deleting
+    # the previous OTP yet.
     otp_record = EmailOTPVerification.objects.create(
         registration=registration,
         otp_hash=make_password(otp),
@@ -114,12 +160,10 @@ def create_email_otp(registration):
 
     try:
 
-        send_mail(
+        send_brevo_email(
             subject,
             message,
-            settings.DEFAULT_FROM_EMAIL,
-            [registration.email],
-            fail_silently=False,
+            registration.email,
         )
 
     except Exception:
@@ -130,7 +174,7 @@ def create_email_otp(registration):
 
         raise
 
-    # Email was sent successfully.
+    # Email was accepted by Brevo.
     # Now invalidate all previous OTP records.
     EmailOTPVerification.objects.filter(
         registration=registration
