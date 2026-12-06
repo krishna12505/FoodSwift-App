@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import "./header.css";
@@ -40,8 +41,8 @@ function Header({ openLogin, openRegister }) {
     const goToSection = (sectionId) => {
         setProfileOpen(false);
 
-        if (location.pathname !== "/") {
-            navigate("/", {
+        if (location.pathname !== "/home") {
+            navigate("/home", {
                 state: { scrollToSection: sectionId },
             });
             return;
@@ -62,11 +63,11 @@ function Header({ openLogin, openRegister }) {
         }
     };
 
-    // Handle scrolling after returning to the home page.
+    // Handle scrolling after returning to CustomerHome.
     useEffect(() => {
         const sectionId = location.state?.scrollToSection;
 
-        if (location.pathname !== "/" || !sectionId) {
+        if (location.pathname !== "/home" || !sectionId) {
             return;
         }
 
@@ -80,6 +81,7 @@ function Header({ openLogin, openRegister }) {
         return () => cancelAnimationFrame(frameId);
     }, [location.pathname, location.state]);
 
+    // Logout and remain on CustomerHome.
     const handleLogout = () => {
         localStorage.removeItem("accessToken");
         localStorage.removeItem("refreshToken");
@@ -89,7 +91,8 @@ function Header({ openLogin, openRegister }) {
         setProfileOpen(false);
 
         window.dispatchEvent(new Event("foodswift-auth-changed"));
-        navigate("/");
+
+        navigate("/home", { replace: true });
     };
 
     const displayName = user?.name || "My Account";
@@ -104,8 +107,8 @@ function Header({ openLogin, openRegister }) {
                     className="logo"
                     aria-label="FoodSwift home"
                     onClick={() => {
-                        if (location.pathname !== "/") {
-                            navigate("/");
+                        if (location.pathname !== "/home") {
+                            navigate("/home");
                         } else {
                             window.scrollTo({
                                 top: 0,
@@ -128,7 +131,7 @@ function Header({ openLogin, openRegister }) {
                 {/* Main navigation */}
                 <nav className="header-nav" aria-label="Main navigation">
                     <a
-                        href="/#home"
+                        href="/home#home"
                         onClick={(event) => {
                             event.preventDefault();
                             goToSection("home");
@@ -138,7 +141,7 @@ function Header({ openLogin, openRegister }) {
                     </a>
 
                     <a
-                        href="/#categories"
+                        href="/home#categories"
                         onClick={(event) => {
                             event.preventDefault();
                             goToSection("categories");
@@ -148,7 +151,7 @@ function Header({ openLogin, openRegister }) {
                     </a>
 
                     <a
-                        href="/#restaurants"
+                        href="/home#restaurants"
                         onClick={(event) => {
                             event.preventDefault();
                             goToSection("restaurants");
@@ -167,7 +170,7 @@ function Header({ openLogin, openRegister }) {
                                 className="Signin-button"
                                 onClick={openLogin}
                             >
-                                Sign In
+                                Log In
                             </button>
 
                             <button

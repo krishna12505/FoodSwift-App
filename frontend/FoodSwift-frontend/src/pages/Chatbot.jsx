@@ -3,8 +3,8 @@ import React, { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import "./Chatbot.css";
 import API_BASE_URL from "../config/api";
-const API_URL = API_BASE_URL;
 
+const API_URL = API_BASE_URL;
 const CART_KEY = "foodswiftCart";
 
 // =========================================
@@ -57,19 +57,13 @@ function NeuralOrbIcon() {
                 <circle cx="13" cy="34" r="3" fill="white" />
                 <circle cx="35" cy="35" r="3" fill="white" />
 
-                <circle
-                    cx="24"
-                    cy="24"
-                    r="7"
-                    fill="white"
-                    opacity="0.2"
-                />
-
+                <circle cx="24" cy="24" r="7" fill="white" opacity="0.2" />
                 <circle cx="24" cy="24" r="4" fill="white" />
             </svg>
         </div>
     );
 }
+
 
 // =========================================
 // CART HELPERS
@@ -88,10 +82,12 @@ function readCart() {
         // Ignore invalid cart data.
     }
 
-    return { restaurantId: null, items: [] };
+    return {
+        restaurantId: null,
+        items: [],
+    };
 }
 
-// NEW: GET TOTAL CART ITEM QUANTITY
 
 function getCartItemCount() {
     const cart = readCart();
@@ -102,6 +98,7 @@ function getCartItemCount() {
         0
     );
 }
+
 
 function saveCart(cart) {
     if (!cart.items.length) {
@@ -117,6 +114,7 @@ function saveCart(cart) {
         new Event("foodswift-cart-updated")
     );
 }
+
 
 function getCartTotal(cart) {
     const subtotal = cart.items.reduce(
@@ -136,6 +134,72 @@ function getCartTotal(cart) {
     };
 }
 
+
+// =========================================
+// MESSAGE HELPERS
+// =========================================
+
+function getLocalSimpleResponse(message) {
+    const normalized = message
+        .toLowerCase()
+        .replace(/[^\w\s]/g, "")
+        .trim();
+
+    const greetings = [
+        /^hi$/,
+        /^hello$/,
+        /^hey$/,
+        /^hi there$/,
+        /^hello there$/,
+        /^good morning$/,
+        /^good afternoon$/,
+        /^good evening$/,
+        /^good night$/,
+    ];
+
+    if (greetings.some((pattern) => pattern.test(normalized))) {
+        return (
+            "Hello! Welcome to FoodSwift. " +
+            "What delicious food would you like today? " +
+            "I can help you discover dishes, find food within " +
+            "your budget and manage your cart."
+        );
+    }
+
+    const thanks = [
+        /^thanks$/,
+        /^thank you$/,
+        /^thankyou$/,
+        /^thanks so much$/,
+        /^thank you so much$/,
+        /^many thanks$/,
+    ];
+
+    if (thanks.some((pattern) => pattern.test(normalized))) {
+        return (
+            "You're welcome! Happy to help. " +
+            "Enjoy ordering with FoodSwift!"
+        );
+    }
+
+    const goodbyes = [
+        /^bye$/,
+        /^goodbye$/,
+        /^see you$/,
+        /^see you later$/,
+    ];
+
+    if (goodbyes.some((pattern) => pattern.test(normalized))) {
+        return (
+            "Goodbye! Thank you for choosing FoodSwift. " +
+            "Have a delicious day!"
+        );
+    }
+
+    return null;
+}
+
+
 // =========================================
 // ORDER HELPERS
 // =========================================
@@ -147,6 +211,7 @@ function formatOrderStatus(status) {
             letter.toUpperCase()
         );
 }
+
 
 function formatOrderDate(dateValue) {
     if (!dateValue) return "Date unavailable";
@@ -166,6 +231,7 @@ function formatOrderDate(dateValue) {
     });
 }
 
+
 // =========================================
 // MAIN CHATBOT
 // =========================================
@@ -176,13 +242,12 @@ function Chatbot() {
     const [messages, setMessages] = useState([]);
     const [isLoading, setIsLoading] = useState(false);
 
-    // NEW: LIVE CART COUNTER STATE
-
     const [cartItemCount, setCartItemCount] =
         useState(getCartItemCount);
 
     const messagesEndRef = useRef(null);
     const pendingActionRef = useRef(null);
+    const requestLockRef = useRef(false);
 
     // =========================================
     // AUTO UPDATE CART COUNTER
@@ -216,6 +281,7 @@ function Chatbot() {
         };
     }, []);
 
+
     // =========================================
     // AUTO SCROLL
     // =========================================
@@ -225,6 +291,7 @@ function Chatbot() {
             behavior: "smooth",
         });
     }, [messages, isLoading]);
+
 
     // =========================================
     // QUICK SUGGESTIONS
@@ -257,6 +324,7 @@ function Chatbot() {
         },
     ];
 
+
     // =========================================
     // MESSAGE HELPERS
     // =========================================
@@ -273,6 +341,7 @@ function Chatbot() {
         ]);
     }
 
+
     function addUserMessage(text) {
         setMessages((previous) => [
             ...previous,
@@ -284,6 +353,7 @@ function Chatbot() {
         ]);
     }
 
+
     // =========================================
     // SHOW CART
     // =========================================
@@ -293,13 +363,17 @@ function Chatbot() {
 
         if (!cart.items.length) {
             addBotMessage(
-                "Your shopping cart is currently empty.\n\nExplore our menu and add some delicious dishes!"
+                "Your shopping cart is currently empty.\n\n" +
+                "Explore our menu and add some delicious dishes!"
             );
             return;
         }
 
-        const { subtotal, deliveryFee, total } =
-            getCartTotal(cart);
+        const {
+            subtotal,
+            deliveryFee,
+            total,
+        } = getCartTotal(cart);
 
         const details = cart.items.map(
             (item) =>
@@ -322,6 +396,7 @@ function Chatbot() {
         );
     }
 
+
     // =========================================
     // ADD ITEMS TO CART
     // =========================================
@@ -329,7 +404,8 @@ function Chatbot() {
     function addItemsToCart(items, quantity) {
         if (!items.length) {
             addBotMessage(
-                "I couldn't find a matching available dish. Please try another food name."
+                "I couldn't find a matching available dish. " +
+                "Please try another food name."
             );
             return;
         }
@@ -346,7 +422,8 @@ function Chatbot() {
 
         if (restaurantIds.length !== 1) {
             addBotMessage(
-                "These dishes belong to different restaurants. Please add items from one restaurant at a time."
+                "These dishes belong to different restaurants. " +
+                "Please add items from one restaurant at a time."
             );
             return;
         }
@@ -364,7 +441,10 @@ function Chatbot() {
             };
 
             addBotMessage(
-                "Your existing cart contains food from another restaurant.\n\nWould you like to replace your current cart with items from this restaurant?\n\nReply YES to replace or NO to keep your current cart."
+                "Your existing cart contains food from another restaurant.\n\n" +
+                "Would you like to replace your current cart with items " +
+                "from this restaurant?\n\n" +
+                "Reply YES to replace or NO to keep your current cart."
             );
 
             return;
@@ -400,9 +480,11 @@ function Chatbot() {
         });
 
         addBotMessage(
-            `${items.map((item) => item.name).join(", ")} added to your cart successfully!`
+            `${items.map((item) => item.name).join(", ")} ` +
+            "added to your cart successfully!"
         );
     }
+
 
     // =========================================
     // REMOVE CART ITEMS
@@ -443,6 +525,7 @@ function Chatbot() {
             "The requested food item has been removed from your cart."
         );
     }
+
 
     // =========================================
     // UPDATE CART QUANTITY
@@ -495,6 +578,7 @@ function Chatbot() {
         );
     }
 
+
     // =========================================
     // CLEAR CART
     // =========================================
@@ -512,9 +596,11 @@ function Chatbot() {
         };
 
         addBotMessage(
-            "Are you sure you want to remove all items from your cart?\n\nReply YES to confirm or NO to cancel."
+            "Are you sure you want to remove all items from your cart?\n\n" +
+            "Reply YES to confirm or NO to cancel."
         );
     }
+
 
     // =========================================
     // YES / NO CONFIRMATION
@@ -579,6 +665,7 @@ function Chatbot() {
         return true;
     }
 
+
     // =========================================
     // FETCH CUSTOMER ORDERS
     // =========================================
@@ -588,14 +675,15 @@ function Chatbot() {
 
         if (!token) {
             addBotMessage(
-                "Please log in to your FoodSwift account to view your order history and track your orders."
+                "Please log in to your FoodSwift account to view " +
+                "your order history and track your orders."
             );
 
             return null;
         }
 
         const response = await fetch(
-            `${API_URL}/orders/`,
+            `${API_URL}/orders/?period=3months&sort=newest`,
             {
                 method: "GET",
                 headers: {
@@ -613,7 +701,8 @@ function Chatbot() {
                 response.status === 403
             ) {
                 throw new Error(
-                    "Your login session may have expired. Please log in again."
+                    "Your login session may have expired. " +
+                    "Please log in again."
                 );
             }
 
@@ -631,6 +720,7 @@ function Chatbot() {
                 : [];
     }
 
+
     // =========================================
     // ORDER HISTORY
     // =========================================
@@ -642,7 +732,8 @@ function Chatbot() {
 
         if (!orders.length) {
             addBotMessage(
-                "You haven't placed any orders yet.\n\nExplore FoodSwift and order your favourite food!"
+                "You haven't placed any orders yet.\n\n" +
+                "Explore FoodSwift and order your favourite food!"
             );
             return;
         }
@@ -682,6 +773,7 @@ function Chatbot() {
             )}`
         );
     }
+
 
     // =========================================
     // TRACK ORDER BY ID, DATE OR LATEST
@@ -724,7 +816,8 @@ function Chatbot() {
 
                 if (Number.isNaN(requestedDate.getTime())) {
                     addBotMessage(
-                        "I couldn't understand that date. Please use a format like 4 November 2026."
+                        "I couldn't understand that date. " +
+                        "Please use a format like 4 November 2026."
                     );
                     return;
                 }
@@ -772,7 +865,8 @@ function Chatbot() {
 
         if (!matchingOrders.length) {
             addBotMessage(
-                "I couldn't find an order matching your request.\n\nPlease check the order ID or date and try again."
+                "I couldn't find an order matching your request.\n\n" +
+                "Please check the order ID or date and try again."
             );
             return;
         }
@@ -797,6 +891,7 @@ function Chatbot() {
         });
     }
 
+
     // =========================================
     // SEND MESSAGE
     // =========================================
@@ -804,88 +899,125 @@ function Chatbot() {
     async function sendMessage(text) {
         const userMessage = text.trim();
 
-        if (!userMessage || isLoading) return;
+        if (!userMessage || requestLockRef.current) return;
+
+        requestLockRef.current = true;
 
         addUserMessage(userMessage);
         setMessage("");
 
-        if (handleConfirmation(userMessage)) {
-            return;
-        }
+        try {
 
-        const lowerMessage = userMessage.toLowerCase();
+            // ---------------------------------
+            // 1. HANDLE YES / NO CONFIRMATIONS
+            // ---------------------------------
 
-        if (
-            /\b(show|view|display|check)\b/.test(lowerMessage) &&
-            /\b(cart|basket)\b/.test(lowerMessage)
-        ) {
-            showCart();
-            return;
-        }
-
-        if (
-            /\b(total|bill|cost)\b/.test(lowerMessage) &&
-            /\b(cart|order|shopping)\b/.test(lowerMessage)
-        ) {
-            showCart();
-            return;
-        }
-
-        if (
-            /\b(clear|empty|remove all)\b/.test(lowerMessage) &&
-            /\b(cart|basket|items)\b/.test(lowerMessage)
-        ) {
-            clearCart();
-            return;
-        }
-
-        const wantsOrderHistory =
-            /\b(order history|previous orders|past orders|recent orders|my orders)\b/.test(
-                lowerMessage
-            ) ||
-            (
-                /\b(show|view|list|check|display)\b/.test(
-                    lowerMessage
-                ) &&
-                /\borders\b/.test(lowerMessage)
-            );
-
-        const wantsOrderTracking =
-            /\b(track|tracking|where is|status of)\b/.test(
-                lowerMessage
-            ) &&
-            /\b(order|delivery)\b/.test(lowerMessage);
-
-        if (wantsOrderHistory || wantsOrderTracking) {
-            setIsLoading(true);
-
-            try {
-                if (wantsOrderTracking) {
-                    await trackCustomerOrder(userMessage);
-                } else {
-                    await showOrderHistory();
-                }
-            } catch (error) {
-                console.error("Order History Error:", error);
-
-                addBotMessage(
-                    error.message ||
-                    "Unable to retrieve your order information."
-                );
-            } finally {
-                setIsLoading(false);
+            if (handleConfirmation(userMessage)) {
+                return;
             }
 
-            return;
-        }
+            const lowerMessage = userMessage.toLowerCase();
 
-        // =====================================
-        // GROQ AI REQUEST
-        // =====================================
+            // ---------------------------------
+            // 2. SIMPLE RESPONSES - ZERO GROQ
+            // ---------------------------------
 
-        setIsLoading(true);
+            const simpleReply = getLocalSimpleResponse(userMessage);
 
-        try {
+            if (simpleReply) {
+                addBotMessage(simpleReply);
+                return;
+            }
+
+            // ---------------------------------
+            // 3. SHOW CART - ZERO GROQ
+            // ---------------------------------
+
+            if (
+                /\b(show|view|display|check)\b/.test(lowerMessage) &&
+                /\b(cart|basket)\b/.test(lowerMessage)
+            ) {
+                showCart();
+                return;
+            }
+
+            if (
+                /\b(total|bill|cost)\b/.test(lowerMessage) &&
+                /\b(cart|order|shopping)\b/.test(lowerMessage)
+            ) {
+                showCart();
+                return;
+            }
+
+            // ---------------------------------
+            // 4. CLEAR CART - ZERO GROQ
+            // ---------------------------------
+
+            if (
+                /\b(clear|empty|remove all)\b/.test(lowerMessage) &&
+                /\b(cart|basket|items)\b/.test(lowerMessage)
+            ) {
+                clearCart();
+                return;
+            }
+
+            // ---------------------------------
+            // 5. ORDER HISTORY - ZERO GROQ
+            // ---------------------------------
+
+            const wantsOrderHistory =
+                /\b(order history|previous orders|past orders|recent orders|my orders)\b/.test(
+                    lowerMessage
+                ) ||
+                (
+                    /\b(show|view|list|check|display)\b/.test(
+                        lowerMessage
+                    ) &&
+                    /\borders\b/.test(lowerMessage)
+                );
+
+            // ---------------------------------
+            // 6. TRACKING - ZERO GROQ
+            // ---------------------------------
+
+            const wantsOrderTracking =
+                /\b(track|tracking|where is|status of)\b/.test(
+                    lowerMessage
+                ) &&
+                /\b(order|delivery)\b/.test(lowerMessage);
+
+            if (wantsOrderHistory || wantsOrderTracking) {
+                setIsLoading(true);
+
+                try {
+                    if (wantsOrderTracking) {
+                        await trackCustomerOrder(userMessage);
+                    } else {
+                        await showOrderHistory();
+                    }
+                } catch (error) {
+                    console.error(
+                        "Order History Error:",
+                        error
+                    );
+
+                    addBotMessage(
+                        error.message ||
+                        "Unable to retrieve your order information."
+                    );
+                } finally {
+                    setIsLoading(false);
+                }
+
+                return;
+            }
+
+            // ---------------------------------
+            // 7. GROQ AI REQUEST
+            // ---------------------------------
+
+            setIsLoading(true);
+
             const response = await fetch(
                 `${API_URL}/chatbot/message/`,
                 {
@@ -899,12 +1031,37 @@ function Chatbot() {
                 }
             );
 
-            const data = await response.json();
+            let data;
+
+            try {
+                data = await response.json();
+            } catch {
+                throw new Error(
+                    "FoodSwift returned an invalid server response."
+                );
+            }
 
             if (!response.ok) {
+                if (response.status === 429) {
+                    throw new Error(
+                        "You've sent too many chatbot requests. " +
+                        "Please wait a minute and try again."
+                    );
+                }
+
+                if (
+                    data.error_code === "GROQ_RATE_LIMIT_EXCEEDED"
+                ) {
+                    throw new Error(
+                        "FoodSwift AI has temporarily reached its usage limit. " +
+                        "Please try again shortly."
+                    );
+                }
+
                 throw new Error(
+                    data.reply ||
                     data.error ||
-                    "Unable to get AI response."
+                    "Unable to get an AI response."
                 );
             }
 
@@ -923,7 +1080,12 @@ function Chatbot() {
                 Math.max(1, Number(data.quantity) || 1)
             );
 
+            // ---------------------------------
+            // 8. HANDLE ALL EXISTING INTENTS
+            // ---------------------------------
+
             switch (data.intent) {
+
                 case "add_to_cart":
                     if (items.length) {
                         addItemsToCart(items, quantity);
@@ -958,14 +1120,24 @@ function Chatbot() {
 
                 case "order":
                     addBotMessage(
-                        "You can proceed to checkout using your existing cart.\n\nPlease review your delivery address, items and payment method before confirming your order.",
+                        "You can proceed to checkout using your existing cart.\n\n" +
+                        "Please review your delivery address, items and payment " +
+                        "method before confirming your order.",
                         items
+                    );
+                    break;
+
+                case "tracking":
+                    addBotMessage(
+                        "I can help you track your order. " +
+                        "Please provide your order ID, or ask me to track your latest order."
                     );
                     break;
 
                 default:
                     addBotMessage(data.reply, items);
             }
+
         } catch (error) {
             console.error("Chatbot Error:", error);
 
@@ -975,10 +1147,13 @@ function Chatbot() {
                     : error.message ||
                     "Something went wrong. Please try again."
             );
+
         } finally {
             setIsLoading(false);
+            requestLockRef.current = false;
         }
     }
+
 
     // =========================================
     // INPUT HANDLERS
@@ -989,21 +1164,27 @@ function Chatbot() {
         sendMessage(message);
     };
 
+
     const handleSuggestion = (suggestion) => {
         sendMessage(suggestion);
     };
 
+
     const handleNewConversation = () => {
+        if (isLoading) return;
+
         setMessages([]);
         setMessage("");
         pendingActionRef.current = null;
     };
+
 
     const getMenuItemUrl = (item) => {
         if (item.url) return item.url;
 
         return `/menu?restaurant=${item.restaurant_id}&item=${item.id}`;
     };
+
 
     // =========================================
     // CHATBOT UI
@@ -1050,8 +1231,6 @@ function Chatbot() {
 
                             <div className="chatbot-header-actions">
 
-                                {/* NEW: LIVE CART BUTTON */}
-
                                 <button
                                     className="chatbot-header-btn chatbot-header-cart"
                                     onClick={showCart}
@@ -1075,6 +1254,7 @@ function Chatbot() {
                                     className="chatbot-header-btn"
                                     onClick={handleNewConversation}
                                     title="New conversation"
+                                    disabled={isLoading}
                                 >
                                     ＋
                                 </button>
@@ -1091,6 +1271,7 @@ function Chatbot() {
 
                         </header>
 
+
                         {/* CHAT FEED */}
 
                         <main className="chatbot-feed">
@@ -1098,8 +1279,6 @@ function Chatbot() {
                             {messages.length === 0 ? (
 
                                 <section className="chatbot-home">
-
-                                    {/* WELCOME HERO */}
 
                                     <section className="chatbot-welcome">
 
@@ -1123,7 +1302,6 @@ function Chatbot() {
 
                                     </section>
 
-                                    {/* QUICK SUGGESTIONS */}
 
                                     <section className="suggestion-section">
 
@@ -1171,7 +1349,6 @@ function Chatbot() {
 
                                     </section>
 
-                                    {/* FOOD DISCOVERY */}
 
                                     <section className="recommendation-section">
 
@@ -1211,7 +1388,6 @@ function Chatbot() {
 
                                     </div>
 
-                                    {/* MESSAGE LIST */}
 
                                     {messages.map((msg) => (
 
@@ -1238,7 +1414,6 @@ function Chatbot() {
                                                     {msg.text}
                                                 </div>
 
-                                                {/* MENU RESULTS */}
 
                                                 {msg.sender === "bot" &&
                                                     msg.menuItems?.length > 0 && (
@@ -1303,7 +1478,6 @@ function Chatbot() {
 
                                     ))}
 
-                                    {/* TYPING INDICATOR */}
 
                                     {isLoading && (
 
@@ -1339,6 +1513,7 @@ function Chatbot() {
 
                         </main>
 
+
                         {/* FOOTER */}
 
                         <footer className="chatbot-footer">
@@ -1356,6 +1531,7 @@ function Chatbot() {
                                     }
                                     placeholder="What do you feel like eating?"
                                     disabled={isLoading}
+                                    maxLength={2000}
                                 />
 
                                 <div className="composer-actions">

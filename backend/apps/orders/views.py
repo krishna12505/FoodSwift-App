@@ -20,7 +20,7 @@ from rest_framework.exceptions import (
     ValidationError,
     NotFound,
 )
-from rest_framework.permissions import IsAuthenticated, IsAdminUser
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -28,6 +28,7 @@ from apps.accounts.permissions import (
     IsCustomer,
     IsRestaurantOwner,
     IsDeliveryPartner,
+    IsSuperAdminOrStaffModulePermission,
 )
 from apps.restaurants.models import Restaurant
 from apps.menu.models import MenuItem
@@ -262,15 +263,216 @@ class CartTrackingView(APIView):
 
 
 class OrderListCreateView(generics.ListCreateAPIView):
+    """
+    Customer order history:
+    - Defaults to the last 3 months.
+    - Supports date, status, restaurant and payment filters.
+    - Supports newest, oldest, highest and lowest amount sorting.
+    - Customers can access only their own orders.
+    - Order creation remains unchanged.
+    """
+
     serializer_class = OrderSerializer
     permission_classes = [IsAuthenticated, IsCustomer]
 
     def get_queryset(self):
-        return (
+        today = timezone.localdate()
+        cutoff_date = today - timedelta(days=90)
+
+        queryset = (
             Order.objects
-            .filter(customer=self.request.user)
-            .select_related("restaurant", "customer", "delivery_partner")
+            .filter(
+                customer=self.request.user,
+                created_at__date__gte=cutoff_date,
+                created_at__date__lte=today,
+            )
+            .select_related(
+                "restaurant",
+                "customer",
+                "delivery_partner",
+            )
             .prefetch_related("items")
+        )
+
+        params = self.request.query_params
+
+        # ------------------------------------------
+        # 1. DATE PERIOD FILTER
+        # ------------------------------------------
+
+        period = params.get("period", "3months").strip().lower()
+
+        period_days = {
+            "7days": 7,
+            "30days": 30,
+            "3months": 90,
+        }
+
+        if period not in period_days:
+            raise ValidationError({
+                "period": (
+                    "Choose 7days, 30days or 3months."
+                )
+            })
+
+        period_start = today - timedelta(
+            days=period_days[period]
+        )
+
+        # Never return orders older than the three-month history.
+        period_start = max(period_start, cutoff_date)
+
+        queryset = queryset.filter(
+            created_at__date__gte=period_start
+        )
+
+        # ------------------------------------------
+        # 2. CUSTOM DATE FILTER
+        # ------------------------------------------
+
+        start_value = params.get("start_date")
+        end_value = params.get("end_date")
+
+        start_date = (
+            parse_date(start_value)
+            if start_value else None
+        )
+
+        end_date = (
+            parse_date(end_value)
+            if end_value else None
+        )
+
+        if start_value and not start_date:
+            raise ValidationError({
+                "start_date": "Use YYYY-MM-DD format."
+            })
+
+        if end_value and not end_date:
+            raise ValidationError({
+                "end_date": "Use YYYY-MM-DD format."
+            })
+
+        if start_date and end_date and start_date > end_date:
+            raise ValidationError({
+                "date_range": (
+                    "start_date cannot be after end_date."
+                )
+            })
+
+        if start_date:
+            if start_date < cutoff_date or start_date > today:
+                raise ValidationError({
+                    "start_date": (
+                        "Choose a date within the last three months."
+                    )
+                })
+
+            queryset = queryset.filter(
+                created_at__date__gte=start_date
+            )
+
+        if end_date:
+            if end_date < cutoff_date or end_date > today:
+                raise ValidationError({
+                    "end_date": (
+                        "Choose a date within the last three months."
+                    )
+                })
+
+            queryset = queryset.filter(
+                created_at__date__lte=end_date
+            )
+
+        # ------------------------------------------
+        # 3. ORDER STATUS FILTER
+        # ------------------------------------------
+
+        order_status = params.get("status", "").strip().lower()
+
+        if order_status:
+            valid_statuses = {
+                value for value, label in Order.Status.choices
+            }
+
+            if order_status not in valid_statuses:
+                raise ValidationError({
+                    "status": (
+                        "Invalid order status. Valid options: "
+                        + ", ".join(sorted(valid_statuses))
+                    )
+                })
+
+            queryset = queryset.filter(status=order_status)
+
+        # ------------------------------------------
+        # 4. PAYMENT STATUS FILTER
+        # ------------------------------------------
+
+        payment_status = (
+            params.get("payment_status", "").strip().lower()
+        )
+
+        if payment_status:
+            payment_field = Order._meta.get_field("payment_status")
+
+            valid_payment_statuses = {
+                value
+                for value, label in payment_field.choices
+            }
+
+            if payment_status not in valid_payment_statuses:
+                raise ValidationError({
+                    "payment_status": (
+                        "Invalid payment status. Valid options: "
+                        + ", ".join(sorted(valid_payment_statuses))
+                    )
+                })
+
+            queryset = queryset.filter(
+                payment_status=payment_status
+            )
+
+        # ------------------------------------------
+        # 5. RESTAURANT FILTER
+        # ------------------------------------------
+
+        restaurant_id = params.get("restaurant")
+
+        if restaurant_id:
+            if not restaurant_id.isdigit() or int(restaurant_id) < 1:
+                raise ValidationError({
+                    "restaurant": "Enter a valid restaurant ID."
+                })
+
+            queryset = queryset.filter(
+                restaurant_id=int(restaurant_id)
+            )
+
+        # ------------------------------------------
+        # 6. SORTING
+        # ------------------------------------------
+
+        sort_by = params.get("sort", "newest").strip().lower()
+
+        sorting_options = {
+            "newest": "-created_at",
+            "oldest": "created_at",
+            "highest_amount": "-total_amount",
+            "lowest_amount": "total_amount",
+        }
+
+        if sort_by not in sorting_options:
+            raise ValidationError({
+                "sort": (
+                    "Choose newest, oldest, highest_amount "
+                    "or lowest_amount."
+                )
+            })
+
+        return queryset.order_by(
+            sorting_options[sort_by],
+            "-id",
         )
 
     def perform_create(self, serializer):
@@ -286,6 +488,7 @@ class OrderListCreateView(generics.ListCreateAPIView):
         transaction.on_commit(
             lambda: send_foodswift_order_webhook(order)
         )
+
 class OrderDetailView(generics.RetrieveAPIView):
     serializer_class = OrderSerializer
     permission_classes = [IsAuthenticated]
@@ -293,47 +496,115 @@ class OrderDetailView(generics.RetrieveAPIView):
     def get_queryset(self):
         user = self.request.user
 
-        if user.is_staff:
-            return (
-                Order.objects
-                .select_related(
-                    "restaurant", "customer", "delivery_partner"
-                )
-                .prefetch_related("items")
+        queryset = (
+            Order.objects
+            .select_related(
+                "restaurant", "customer", "delivery_partner"
             )
+            .prefetch_related("items")
+        )
 
+        # Super Admin
+        if user.role == "admin" or user.is_superuser:
+            return queryset
+
+        # Staff access has already been checked by get_permissions()
+        if user.role in ["staff", "support_manager", "support_agent"]:
+            return queryset
+
+        # Customer
         if user.role == "customer":
-            return (
-                Order.objects
-                .filter(customer=user)
-                .select_related(
-                    "restaurant", "customer", "delivery_partner"
-                )
-                .prefetch_related("items")
-            )
+            return queryset.filter(customer=user)
 
+        # Restaurant owner
         if user.role == "restaurant_owner":
-            return (
-                Order.objects
-                .filter(restaurant__owner=user)
-                .select_related(
-                    "restaurant", "customer", "delivery_partner"
-                )
-                .prefetch_related("items")
-            )
+            return queryset.filter(restaurant__owner=user)
 
+        # Delivery partner
         if user.role == "delivery_partner":
-            return (
-                Order.objects
-                .filter(delivery_partner=user)
-                .select_related(
-                    "restaurant", "customer", "delivery_partner"
-                )
-                .prefetch_related("items")
-            )
+            if (
+                not user.is_active
+                or user.delivery_partner_status != "approved"
+            ):
+                return Order.objects.none()
+
+            return queryset.filter(delivery_partner=user)
 
         return Order.objects.none()
+    def get_permissions(self):
+        user = self.request.user
 
+        if user.is_authenticated and user.role in [
+            "staff",
+            "support_manager",
+            "support_agent",
+        ]:
+            self.staff_module = "orders"
+            self.staff_action = "view"
+
+            return [
+                IsAuthenticated(),
+                IsSuperAdminOrStaffModulePermission(),
+            ]
+
+        return super().get_permissions()
+
+
+class CustomerCancelOrderView(APIView):
+    """
+    Allows a customer to cancel their own order
+    only while it is placed or confirmed.
+    """
+
+    permission_classes = [IsAuthenticated, IsCustomer]
+
+    CANCELLABLE_STATUSES = {
+        Order.Status.PLACED,
+        Order.Status.CONFIRMED,
+    }
+
+    def patch(self, request, pk):
+        with transaction.atomic():
+            try:
+                order = (
+                    Order.objects
+                    .select_for_update()
+                    .select_related(
+                        "customer",
+                        "restaurant",
+                        "delivery_partner",
+                    )
+                    .get(
+                        pk=pk,
+                        customer=request.user,
+                    )
+                )
+            except Order.DoesNotExist:
+                raise NotFound("Order not found.")
+
+            if order.status == Order.Status.CANCELLED:
+                raise ValidationError({
+                    "detail": "This order has already been cancelled."
+                })
+
+            if order.status not in self.CANCELLABLE_STATUSES:
+                raise ValidationError({
+                    "detail": (
+                        "This order cannot be cancelled because "
+                        "the restaurant has already started preparing it."
+                    )
+                })
+
+            order.status = Order.Status.CANCELLED
+            order.save(update_fields=["status", "updated_at"])
+
+        return Response({
+            "message": "Your order has been cancelled successfully.",
+            "order": OrderSerializer(
+                order,
+                context={"request": request},
+            ).data,
+        }, status=status.HTTP_200_OK)
 
 
 class MockPaymentView(APIView):
@@ -574,7 +845,20 @@ class CustomerOrderTrackingView(APIView):
                 customer=user,
             )
 
-        elif user.is_staff:
+        elif user.role == "admin" or user.is_superuser:
+            queryset = Order.objects.filter(pk=pk)
+
+        elif user.role in ["staff", "support_manager", "support_agent"]:
+            self.staff_module = "orders"
+            self.staff_action = "view"
+
+            permission = IsSuperAdminOrStaffModulePermission()
+
+            if not permission.has_permission(request, self):
+                raise PermissionDenied(
+                    "You do not have permission to view order tracking."
+                )
+
             queryset = Order.objects.filter(pk=pk)
 
         else:
@@ -800,9 +1084,27 @@ class OrderStatusUpdateView(APIView):
                 raise NotFound("Order not found.")
 
             # Role-based permissions
-            if user.is_staff:
+            if user.role == "admin" or user.is_superuser:
                 allowed_statuses = {
                     choice[0] for choice in Order.Status.choices
+                }
+
+            elif user.role in ["staff", "support_manager", "support_agent"]:
+                self.staff_module = "orders"
+                self.staff_action = "edit"
+
+                permission = IsSuperAdminOrStaffModulePermission()
+
+                if not permission.has_permission(request, self):
+                    raise PermissionDenied(
+                        "You do not have permission to update orders."
+                    )
+
+                allowed_statuses = {
+                    Order.Status.CONFIRMED,
+                    Order.Status.PREPARING,
+                    Order.Status.READY,
+                    Order.Status.CANCELLED,
                 }
 
             elif user.role == "restaurant_owner":
@@ -819,6 +1121,15 @@ class OrderStatusUpdateView(APIView):
                 }
 
             elif user.role == "delivery_partner":
+                if (
+                    not user.is_active
+                    or user.delivery_partner_status != "approved"
+                ):
+                    raise PermissionDenied(
+                        "Your delivery partner account is not approved yet. "
+                        "Please contact FoodSwift support."
+                    )
+
                 if order.delivery_partner_id != user.id:
                     raise PermissionDenied(
                         "This order is not assigned to you."
@@ -833,7 +1144,6 @@ class OrderStatusUpdateView(APIView):
                 raise PermissionDenied(
                     "You do not have permission to update order status."
                 )
-
             serializer = OrderStatusUpdateSerializer(
                 data=request.data
             )
@@ -968,10 +1278,12 @@ class DeliveryAssignmentSerializer(serializers.Serializer):
                 pk=value,
                 role="delivery_partner",
                 is_active=True,
+                delivery_partner_status="approved",
             )
         except User.DoesNotExist:
             raise ValidationError(
-                "An active delivery partner with this ID was not found."
+                "An active, approved delivery partner "
+                "with this ID was not found."
             )
 
         return partner
@@ -990,13 +1302,30 @@ class DeliveryAssignmentView(APIView):
         except Order.DoesNotExist:
             raise NotFound("Order not found.")
 
-        is_admin = user.is_staff
+        is_admin = (
+            user.role == "admin"
+            or user.is_superuser
+        )
+
+        is_staff_allowed = False
+
+        if user.role in ["staff", "support_manager", "support_agent"]:
+            self.staff_module = "orders"
+            self.staff_action = "edit"
+
+            permission = IsSuperAdminOrStaffModulePermission()
+
+            is_staff_allowed = permission.has_permission(
+                request,
+                self,
+            )
+
         is_owner = (
             user.role == "restaurant_owner"
             and order.restaurant.owner_id == user.id
         )
 
-        if not (is_admin or is_owner):
+        if not (is_admin or is_staff_allowed or is_owner):
             raise PermissionDenied(
                 "Only the restaurant owner or admin can assign "
                 "a delivery partner."
@@ -1053,6 +1382,7 @@ class AvailableDeliveryPartnersView(APIView):
         partners = User.objects.filter(
             role="delivery_partner",
             is_active=True,
+            delivery_partner_status="approved",
         ).order_by("name", "email")
 
         data = [
@@ -1068,7 +1398,14 @@ class AvailableDeliveryPartnersView(APIView):
 
 
 class AdminOrderListView(APIView):
-    permission_classes = [IsAdminUser]
+
+    permission_classes = [
+        IsAuthenticated,
+        IsSuperAdminOrStaffModulePermission,
+    ]
+
+    staff_module = "orders"
+    staff_action = "view"
 
     def get(self, request):
         orders = (
@@ -1131,8 +1468,14 @@ class AdminOrderListView(APIView):
 
 
 class AdminOrderExportExcelView(APIView):
-    permission_classes = [IsAdminUser]
 
+    permission_classes = [
+        IsAuthenticated,
+        IsSuperAdminOrStaffModulePermission,
+    ]
+
+    staff_module = "orders"
+    staff_action = "view"
     def get(self, request):
         # Get all orders with related database records.
         orders = (
@@ -1303,7 +1646,14 @@ class AdminOrderExportExcelView(APIView):
 
 
 class AdminReportsView(APIView):
-    permission_classes = [IsAdminUser]
+
+    permission_classes = [
+        IsAuthenticated,
+        IsSuperAdminOrStaffModulePermission,
+    ]
+
+    staff_module = "reports"
+    staff_action = "view"
 
     def get(self, request):
         start_value = request.query_params.get("start_date")
@@ -1491,26 +1841,57 @@ def send_foodswift_delivery_webhook(order):
         )
 
 
-
 class AdminCouponListCreateView(generics.ListCreateAPIView):
-    """
-    Admin API to list all coupons and create new coupons.
-    """
 
     queryset = Coupon.objects.all().order_by("-created_at")
     serializer_class = CouponSerializer
-    permission_classes = [IsAdminUser]
+
+    permission_classes = [
+        IsAuthenticated,
+        IsSuperAdminOrStaffModulePermission,
+    ]
+
+    # Check the dedicated Coupons module permissions.
+    staff_module = "coupons"
+
+    def get_permissions(self):
+        self.staff_action = (
+            "create" if self.request.method == "POST"
+            else "view"
+        )
+
+        return super().get_permissions()
 
 
 class AdminCouponDetailView(generics.RetrieveUpdateDestroyAPIView):
-    """
-    Admin API to retrieve, update, activate/deactivate,
-    or delete an individual coupon.
-    """
 
     queryset = Coupon.objects.all()
     serializer_class = CouponSerializer
-    permission_classes = [IsAdminUser]
+
+    permission_classes = [
+        IsAuthenticated,
+        IsSuperAdminOrStaffModulePermission,
+    ]
+
+    # Check the dedicated Coupons module permissions.
+    staff_module = "coupons"
+
+    def get_permissions(self):
+        action_map = {
+            "GET": "view",
+            "HEAD": "view",
+            "OPTIONS": "view",
+            "PUT": "edit",
+            "PATCH": "edit",
+            "DELETE": "delete",
+        }
+
+        self.staff_action = action_map.get(
+            self.request.method,
+            "view",
+        )
+
+        return super().get_permissions()
 
 
 

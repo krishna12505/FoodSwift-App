@@ -34,8 +34,21 @@ const TRACKING_STATUSES = [
 const TRACKING_INTERVAL = 5000;
 const ORDERS_REFRESH_INTERVAL = 15000;
 
+const DEFAULT_FILTERS = {
+  period: "3months",
+  start_date: "",
+  end_date: "",
+  status: "",
+  payment_status: "",
+  sort: "newest",
+};
+
+/* =========================================
+   AUTHENTICATION
+========================================= */
+
 const getValidAccessToken = async () => {
-  let accessToken = localStorage.getItem("accessToken");
+  const accessToken = localStorage.getItem("accessToken");
   const refreshToken = localStorage.getItem("refreshToken");
 
   if (!accessToken) {
@@ -95,6 +108,10 @@ const getValidAccessToken = async () => {
     return null;
   }
 };
+
+/* =========================================
+   GENERAL HELPERS
+========================================= */
 
 const formatDate = (dateValue) => {
   if (!dateValue) return "Date unavailable";
@@ -177,7 +194,6 @@ const isValidCoordinate = (latitude, longitude) => {
   );
 };
 
-// Route from the partner's latest GPS position to the destination.
 const createEmbeddedRouteUrl = (origin, destination) => {
   const params = new URLSearchParams({
     f: "d",
@@ -190,7 +206,6 @@ const createEmbeddedRouteUrl = (origin, destination) => {
   return `https://maps.google.com/maps?${params.toString()}`;
 };
 
-// Show a single GPS location on the map.
 const createEmbeddedLocationUrl = (latitude, longitude) => {
   const params = new URLSearchParams({
     q: `${latitude},${longitude}`,
@@ -201,7 +216,6 @@ const createEmbeddedLocationUrl = (latitude, longitude) => {
   return `https://maps.google.com/maps?${params.toString()}`;
 };
 
-// Show the destination address when partner GPS is not available.
 const createEmbeddedDestinationUrl = (destination) => {
   const params = new URLSearchParams({
     q: destination,
@@ -241,15 +255,24 @@ const createGoogleDestinationUrl = (destination) => {
   return `https://www.google.com/maps/search/?${params.toString()}`;
 };
 
+/* =========================================
+   MAIN COMPONENT
+========================================= */
+
 export default function MyOrders() {
   const location = useLocation();
   const navigate = useNavigate();
+
+  /* =========================================
+     MAIN STATES
+  ========================================= */
 
   const [orders, setOrders] = useState([]);
   const [trackingByOrder, setTrackingByOrder] = useState({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
+  const [cancellingOrderId, setCancellingOrderId] = useState(null);
 
   const [successMessage, setSuccessMessage] = useState(
     location.state?.orderPlaced
@@ -258,10 +281,54 @@ export default function MyOrders() {
   );
 
   /* =========================================
+     ORDER HISTORY FILTERS
+
+     filters = values currently selected
+     appliedFilters = values sent to backend
+  ========================================= */
+
+  const [filters, setFilters] = useState({
+    ...DEFAULT_FILTERS,
+  });
+
+  const [appliedFilters, setAppliedFilters] = useState({
+    ...DEFAULT_FILTERS,
+  });
+
+  const updateFilter = (name, value) => {
+    setFilters((previous) => ({
+      ...previous,
+      [name]: value,
+    }));
+  };
+
+  const applyFilters = () => {
+    if (
+      filters.start_date &&
+      filters.end_date &&
+      filters.start_date > filters.end_date
+    ) {
+      setError("Start date cannot be later than end date.");
+      return;
+    }
+
+    setError("");
+    setAppliedFilters({ ...filters });
+  };
+
+  const resetFilters = () => {
+    const defaultValues = { ...DEFAULT_FILTERS };
+
+    setFilters(defaultValues);
+    setAppliedFilters(defaultValues);
+    setError("");
+  };
+
+  /* =========================================
      LOAD CUSTOMER ORDERS
   ========================================= */
 
-  const loadOrders = useCallback(async (showLoader = false) => {
+  const loadOrders = useCallback(async (showLoader = false) =>    {
     if (showLoader) {
       setRefreshing(true);
     }
@@ -275,13 +342,26 @@ export default function MyOrders() {
         return;
       }
 
-      const response = await fetch(`${API_BASE_URL}/orders/`, {
-        method: "GET",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
+      const queryParams = new URLSearchParams();
+
+      Object.entries(appliedFilters).forEach(([key, value]) => {
+        if (value) {
+          queryParams.append(key, value);
+        }
       });
+
+      const queryString = queryParams.toString();
+
+      const response = await fetch(
+        `${API_BASE_URL}/orders/${queryString ? `?${queryString}` : ""}`,
+        {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+        }
+      );
 
       if (response.status === 401) {
         setError("Your session has expired. Please log in again.");
@@ -290,7 +370,14 @@ export default function MyOrders() {
       }
 
       if (!response.ok) {
-        throw new Error("Unable to load your orders.");
+        const data = await response.json().catch(() => ({}));
+
+        const message =
+          data.detail ||
+          Object.values(data).flat().join(" ") ||
+          "Unable to load your orders.";
+
+        throw new Error(message);
       }
 
       const data = await response.json();
@@ -305,6 +392,7 @@ export default function MyOrders() {
       setError("");
     } catch (err) {
       console.error("Load orders error:", err);
+
       setError(
         err.message || "Something went wrong while loading orders."
       );
@@ -312,7 +400,11 @@ export default function MyOrders() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [appliedFilters]);
+
+  /* =========================================
+     AUTOMATIC ORDER REFRESH
+  ========================================= */
 
   useEffect(() => {
     loadOrders();
@@ -426,6 +518,89 @@ export default function MyOrders() {
       clearInterval(interval);
     };
   }, [orders]);
+
+  /* =========================================
+     CUSTOMER ORDER CANCELLATION
+  ========================================= */
+
+  const cancelOrder = async (orderId) => {
+    const confirmed = window.confirm(
+      `Are you sure you want to cancel order #${orderId}?`
+    );
+
+    if (!confirmed) return;
+
+    setCancellingOrderId(orderId);
+    setError("");
+    setSuccessMessage("");
+
+    try {
+      const token = await getValidAccessToken();
+
+      if (!token) {
+        throw new Error("Your session has expired. Please log in again.");
+      }
+
+      const response = await fetch(
+        `${API_BASE_URL}/orders/${orderId}/cancel/`,
+        {
+          method: "PATCH",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+        }
+      );
+
+      let data = {};
+
+      try {
+        data = await response.json();
+      } catch {
+        data = {};
+      }
+
+      if (!response.ok) {
+        const apiError =
+          data.detail ||
+          data.message ||
+          (typeof data === "object"
+            ? Object.values(data).flat().join(" ")
+            : "");
+
+        throw new Error(
+          apiError ||
+            "Unable to cancel this order. Please refresh and try again."
+        );
+      }
+
+      setOrders((previousOrders) =>
+        previousOrders.map((order) =>
+          order.id === orderId
+            ? data.order || { ...order, status: "cancelled" }
+            : order
+        )
+      );
+
+      setSuccessMessage(
+        data.message || `Order #${orderId} has been cancelled successfully.`
+      );
+
+      setTrackingByOrder((previous) => {
+        const updated = { ...previous };
+        delete updated[orderId];
+        return updated;
+      });
+    } catch (err) {
+      console.error(`Cancel order ${orderId} error:`, err);
+
+      setError(
+        err.message || "Something went wrong while cancelling the order."
+      );
+    } finally {
+      setCancellingOrderId(null);
+    }
+  };
 
   /* =========================================
      ORDER STATUS
@@ -549,7 +724,6 @@ export default function MyOrders() {
       destinationAddress
     );
 
-    // Choose the correct map based on available tracking data.
     const mapUrl = routeAvailable
       ? createEmbeddedRouteUrl(origin, destinationAddress)
       : validCoordinates
@@ -558,7 +732,6 @@ export default function MyOrders() {
           ? createEmbeddedDestinationUrl(destinationAddress)
           : "";
 
-    // External Google Maps link.
     const googleMapsUrl = routeAvailable
       ? createGoogleDirectionsUrl(origin, destinationAddress)
       : validCoordinates
@@ -891,6 +1064,148 @@ export default function MyOrders() {
         </div>
       )}
 
+      {/* =========================================
+          ORDER HISTORY FILTERS
+      ========================================= */}
+
+      <section className="order-history-filters">
+        <div className="order-filter-heading">
+          <div>
+            <h2>Filter Order History</h2>
+            <p>
+              Find your previous orders using the filters below.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            className="orders-secondary-button"
+            onClick={resetFilters}
+          >
+            Reset Filters
+          </button>
+        </div>
+
+        <div className="order-filter-grid">
+          <div className="order-filter-field">
+            <label htmlFor="order-period">Order Period</label>
+
+            <select
+              id="order-period"
+              value={filters.period}
+              onChange={(e) =>
+                updateFilter("period", e.target.value)
+              }
+            >
+              <option value="7days">Last 7 Days</option>
+              <option value="30days">Last 30 Days</option>
+              <option value="3months">Last 3 Months</option>
+            </select>
+          </div>
+
+          <div className="order-filter-field">
+            <label htmlFor="order-status">Order Status</label>
+
+            <select
+              id="order-status"
+              value={filters.status}
+              onChange={(e) =>
+                updateFilter("status", e.target.value)
+              }
+            >
+              <option value="">All Statuses</option>
+              <option value="placed">Order Placed</option>
+              <option value="confirmed">Confirmed</option>
+              <option value="preparing">Preparing</option>
+              <option value="ready">Ready for Pickup</option>
+              <option value="out_for_delivery">Out for Delivery</option>
+              <option value="delivered">Delivered</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+          </div>
+
+          <div className="order-filter-field">
+            <label htmlFor="payment-status">Payment Status</label>
+
+            <select
+              id="payment-status"
+              value={filters.payment_status}
+              onChange={(e) =>
+                updateFilter("payment_status", e.target.value)
+              }
+            >
+              <option value="">All Payment Statuses</option>
+              <option value="pending">Pending</option>
+              <option value="paid">Paid</option>
+              <option value="failed">Failed</option>
+              <option value="refunded">Refunded</option>
+            </select>
+          </div>
+
+          <div className="order-filter-field">
+            <label htmlFor="order-start-date">From Date</label>
+
+            <input
+              id="order-start-date"
+              type="date"
+              value={filters.start_date}
+              onChange={(e) =>
+                updateFilter("start_date", e.target.value)
+              }
+            />
+          </div>
+
+          <div className="order-filter-field">
+            <label htmlFor="order-end-date">To Date</label>
+
+            <input
+              id="order-end-date"
+              type="date"
+              value={filters.end_date}
+              onChange={(e) =>
+                updateFilter("end_date", e.target.value)
+              }
+            />
+          </div>
+
+          <div className="order-filter-field">
+            <label htmlFor="order-sort">Sort Orders</label>
+
+            <select
+              id="order-sort"
+              value={filters.sort}
+              onChange={(e) =>
+                updateFilter("sort", e.target.value)
+              }
+            >
+              <option value="newest">Newest First</option>
+              <option value="oldest">Oldest First</option>
+              <option value="highest_amount">Highest Amount</option>
+              <option value="lowest_amount">Lowest Amount</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="order-filter-footer">
+          <span>
+            Showing order history within the last three months.
+          </span>
+
+          <button
+            type="button"
+            className="orders-primary-button"
+            onClick={applyFilters}
+            disabled={refreshing}
+          >
+            Apply Filters
+          </button>
+        </div>
+      </section>
+
+      {/* =========================================
+          ORDER LIST
+      ========================================= */}
+
       <div className="orders-list">
         <div className="orders-list-heading">
           <h2>Your Order History</h2>
@@ -900,18 +1215,29 @@ export default function MyOrders() {
         {orders.length === 0 ? (
           <div className="orders-state-card">
             <div className="orders-state-icon">⌑</div>
-            <h2>No orders yet</h2>
+
+            <h2>No orders found</h2>
+
             <p>
-              You haven't placed any orders. Explore restaurants
-              and order your favourite food.
+              No orders match your selected filters. Try changing
+              your filters or explore restaurants to place an order.
             </p>
 
-            <button
-              className="orders-primary-button"
-              onClick={() => navigate("/")}
-            >
-              Explore Restaurants
-            </button>
+            <div className="orders-state-actions">
+              <button
+                className="orders-secondary-button"
+                onClick={resetFilters}
+              >
+                Reset Filters
+              </button>
+
+              <button
+                className="orders-primary-button"
+                onClick={() => navigate("/")}
+              >
+                Explore Restaurants
+              </button>
+            </div>
           </div>
         ) : (
           orders.map((order) => {
@@ -1039,6 +1365,26 @@ export default function MyOrders() {
                     <h4>Order Progress</h4>
                     {renderProgress(status)}
                   </section>
+
+                  {(status === "placed" || status === "confirmed") && (
+                    <div className="order-cancel-actions">
+                      <button
+                        type="button"
+                        className="orders-secondary-button order-cancel-button"
+                        onClick={() => cancelOrder(order.id)}
+                        disabled={cancellingOrderId === order.id}
+                      >
+                        {cancellingOrderId === order.id
+                          ? "Cancelling..."
+                          : "Cancel Order"}
+                      </button>
+
+                      <p>
+                        You can cancel this order until the restaurant
+                        starts preparing it.
+                      </p>
+                    </div>
+                  )}
 
                   {showLiveTracking && renderLiveTracking(order)}
 

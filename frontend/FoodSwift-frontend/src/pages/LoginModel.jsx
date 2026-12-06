@@ -7,10 +7,41 @@ import API_BASE_URL from "../config/api";
 const API_URL = `${API_BASE_URL}/account`;
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+const GOOGLE_SCRIPT_URL = "https://accounts.google.com/gsi/client";
 
-// Google Identity Services script
-const GOOGLE_SCRIPT_URL =
-    "https://accounts.google.com/gsi/client";
+const PENDING_ACTION_KEY = "foodswiftPendingAction";
+
+// Only allow internal FoodSwift routes as return destinations.
+function getSafeReturnPath(value) {
+    if (
+        typeof value === "string" &&
+        value.startsWith("/") &&
+        !value.startsWith("//")
+    ) {
+        return value;
+    }
+
+    return null;
+}
+
+function getCustomerReturnPath() {
+    try {
+        const pendingAction = sessionStorage.getItem(
+            PENDING_ACTION_KEY
+        );
+
+        if (!pendingAction) {
+            return "/home";
+        }
+
+        const action = JSON.parse(pendingAction);
+
+        return getSafeReturnPath(action.returnTo) || "/home";
+    } catch (error) {
+        console.error("Unable to read pending action:", error);
+        return "/home";
+    }
+}
 
 function LoginModel({ closeLogin, openRegister }) {
     const navigate = useNavigate();
@@ -19,6 +50,7 @@ function LoginModel({ closeLogin, openRegister }) {
     const [showPassword, setShowPassword] = useState(false);
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
+
     const [loading, setLoading] = useState(false);
     const [googleLoading, setGoogleLoading] = useState(false);
     const [error, setError] = useState("");
@@ -31,7 +63,6 @@ function LoginModel({ closeLogin, openRegister }) {
 
     // =========================================
     // COMMON LOGIN SUCCESS HANDLER
-    // Used by normal login and Google login
     // =========================================
 
     const completeLogin = useCallback(async (data) => {
@@ -45,6 +76,7 @@ function LoginModel({ closeLogin, openRegister }) {
             );
         }
 
+        // Save authentication information.
         localStorage.setItem("accessToken", accessToken);
         localStorage.setItem("refreshToken", refreshToken);
         localStorage.setItem("user", JSON.stringify(user));
@@ -53,39 +85,99 @@ function LoginModel({ closeLogin, openRegister }) {
             new Event("foodswift-auth-changed")
         );
 
-        // Check whether the authenticated user is an admin
-        const adminResponse = await fetch(
-            `${API_URL}/admin/dashboard-stats/`,
-            {
-                headers: {
-                    Authorization: `Bearer ${accessToken}`,
-                },
-            }
-        );
+        // =====================================
+        // SUPER ADMIN VERIFICATION
+        // =====================================
 
-        if (adminResponse.ok) {
+        if (user.role === "admin") {
+            const adminResponse = await fetch(
+                `${API_URL}/admin/dashboard-stats/`,
+                {
+                    method: "GET",
+                    headers: {
+                        Authorization: `Bearer ${accessToken}`,
+                    },
+                }
+            );
+
+            if (!adminResponse.ok) {
+                throw new Error(
+                    "Admin access verification failed. Please contact support."
+                );
+            }
+
+            sessionStorage.removeItem(PENDING_ACTION_KEY);
+
             closeLogin();
-            navigate("/admin-dashboard", { replace: true });
+
+            navigate("/admin-dashboard", {
+                replace: true,
+            });
+
             return;
         }
 
-        closeLogin();
+        // =====================================
+        // ROLE-BASED REDIRECTION
+        // =====================================
 
         switch (user.role) {
-            case "delivery_partner":
-                navigate("/delivery-dashboard", {
+            case "customer": {
+                // Return customers to their intended destination.
+                const returnPath = getCustomerReturnPath();
+
+                closeLogin();
+
+                navigate(returnPath, {
                     replace: true,
                 });
+
                 break;
+            }
 
             case "restaurant_owner":
+                sessionStorage.removeItem(PENDING_ACTION_KEY);
+
+                closeLogin();
+
                 navigate("/restaurant-dashboard", {
                     replace: true,
                 });
+
                 break;
 
-            case "customer":
-                navigate("/", { replace: true });
+            case "delivery_partner":
+                sessionStorage.removeItem(PENDING_ACTION_KEY);
+
+                closeLogin();
+
+                navigate("/delivery-dashboard", {
+                    replace: true,
+                });
+
+                break;
+
+            case "support_manager":
+            case "support_agent":
+                sessionStorage.removeItem(PENDING_ACTION_KEY);
+
+                closeLogin();
+
+                navigate("/support-dashboard", {
+                    replace: true,
+                });
+
+                break;
+
+            case "staff":
+                sessionStorage.removeItem(PENDING_ACTION_KEY);
+
+                closeLogin();
+
+                navigate("/admin-dashboard", {
+                    replace: true,
+                });
+
                 break;
 
             default:
@@ -96,7 +188,7 @@ function LoginModel({ closeLogin, openRegister }) {
     }, [closeLogin, navigate]);
 
     // =========================================
-    // NORMAL EMAIL AND PASSWORD LOGIN
+    // EMAIL AND PASSWORD LOGIN
     // =========================================
 
     const handleLogin = async (event) => {
@@ -153,7 +245,9 @@ function LoginModel({ closeLogin, openRegister }) {
         setError("");
 
         if (!response?.credential) {
-            setError("Google authentication failed. Please try again.");
+            setError(
+                "Google authentication failed. Please try again."
+            );
             return;
         }
 
@@ -199,7 +293,7 @@ function LoginModel({ closeLogin, openRegister }) {
     }, [completeLogin]);
 
     // =========================================
-    // LOAD GOOGLE IDENTITY SERVICES
+    // GOOGLE IDENTITY SERVICES
     // =========================================
 
     useEffect(() => {
@@ -239,7 +333,6 @@ function LoginModel({ closeLogin, openRegister }) {
             );
         };
 
-        // Check whether Google script is already loaded
         if (window.google?.accounts?.id) {
             initializeGoogleLogin();
         } else {
@@ -260,6 +353,18 @@ function LoginModel({ closeLogin, openRegister }) {
             googleScript.addEventListener(
                 "load",
                 initializeGoogleLogin,
+                { once: true }
+            );
+
+            googleScript.addEventListener(
+                "error",
+                () => {
+                    if (!cancelled) {
+                        setError(
+                            "Unable to load Google Sign-In. Please try again."
+                        );
+                    }
+                },
                 { once: true }
             );
         }
@@ -587,7 +692,7 @@ function LoginModel({ closeLogin, openRegister }) {
                                 />
                             </div>
 
-                            {/* GOOGLE SIGN-IN BUTTON */}
+                            {/* GOOGLE SIGN-IN */}
 
                             <div
                                 style={{

@@ -10,9 +10,10 @@ from rest_framework.parsers import (
     FormParser,
     MultiPartParser,
 )
-from rest_framework.permissions import (
-    IsAuthenticated,
-    IsAdminUser,
+from rest_framework.permissions import IsAuthenticated
+
+from apps.accounts.permissions import (
+    IsSuperAdminOrStaffModulePermission,
 )
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -207,8 +208,10 @@ class RestaurantDetailView(generics.RetrieveUpdateDestroyAPIView):
 
 
 # Admin: list all restaurants and create official restaurant records
+# Admin: list all restaurants and create official restaurant records
 class AdminRestaurantListView(APIView):
-    permission_classes = [IsAdminUser]
+    permission_classes = [IsSuperAdminOrStaffModulePermission]
+    staff_module = "restaurants"
 
     def get(self, request):
         restaurants = (
@@ -264,8 +267,11 @@ class AdminRestaurantListView(APIView):
 
 
 # Admin: approve, reject, or request more information
+# Admin: approve, reject, or request more information
 class AdminRestaurantVerificationView(APIView):
-    permission_classes = [IsAdminUser]
+    permission_classes = [IsSuperAdminOrStaffModulePermission]
+    staff_module = "restaurants"
+    staff_action = "edit"
 
     def post(self, request, pk):
         try:
@@ -347,10 +353,11 @@ class AdminRestaurantVerificationView(APIView):
             "is_active": restaurant.is_active,
         })
 
-
 # Backward-compatible admin creation endpoint
 class AdminRestaurantCreateView(APIView):
-    permission_classes = [IsAdminUser]
+    permission_classes = [IsSuperAdminOrStaffModulePermission]
+    staff_module = "restaurants"
+    staff_action = "create"
 
     def post(self, request):
         serializer = AdminRestaurantCreateSerializer(data=request.data)

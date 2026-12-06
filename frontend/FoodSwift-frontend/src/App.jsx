@@ -1,5 +1,6 @@
 
 import { useState } from "react";
+
 import {
   BrowserRouter,
   Routes,
@@ -8,89 +9,217 @@ import {
   useLocation,
 } from "react-router-dom";
 
+// Components
 import Header from "./components/header";
+import ProtectedRoute from "./components/ProtectedRoute";
+
+// Authentication
 import LoginModel from "./pages/LoginModel";
-import RegisterModel from "./pages/RegisterModel";
+import RegistrationModel from "./pages/RegistrationModel";
+
+// Landing Page
+import LandingPage from "./pages/LandingPage";
+
+// Customer Pages
 import CustomerHome from "./pages/CustomerHome";
 import RestaurantMenu from "./pages/RestaurantMenu";
 import CustomerProfile from "./pages/CustomerProfile";
 import Cart from "./pages/Cart";
 import Checkout from "./pages/Checkout";
 import MyOrders from "./pages/MyOrders";
+import SavedAddresses from "./pages/SavedAddresses";
+import OrderRating from "./pages/OrderRating";
+import HelpSupport from "./pages/HelpSupport";
+
+// Partner Dashboards
 import RestaurantOwnerDashboard from "./pages/RestaurantOwnerDashboard";
 import DeliveryPartnerDashboard from "./pages/DeliveryPartnerDashboard";
+
+// Admin
 import AdminDashboard from "./pages/AdminDashboard";
-import ProtectedRoute from "./components/ProtectedRoute";
+
+// Other Pages
 import ResetPassword from "./pages/ResetPassword";
-import SavedAddresses from "./pages/SavedAddresses";
 import Chatbot from "./pages/Chatbot";
-import OrderRating from "./pages/OrderRating";
 
 function AppContent() {
+  // Authentication popup states
   const [showLogin, setShowLogin] = useState(false);
-  const [showRegister, setShowRegister] = useState(false);
+  const [showRegistration, setShowRegistration] = useState(false);
 
   const location = useLocation();
 
+  // Page detection
+  const isLandingPage = location.pathname === "/";
   const isMenuPage = location.pathname === "/menu";
-  const isRatingPage = location.pathname.startsWith("/rate-order/");
 
-  // Show chatbot only on customer-facing pages
+  const isRatingPage =
+    location.pathname.startsWith("/rate-order/");
+
+  const isAuthenticationPage =
+    location.pathname === "/login" ||
+    location.pathname.startsWith("/register/");
+
+  // =========================================
+  // OPEN LOGIN POPUP
+  // =========================================
+
+  const openLogin = () => {
+    setShowRegistration(false);
+    setShowLogin(true);
+  };
+
+  // =========================================
+  // OPEN REGISTRATION POPUP
+  // =========================================
+
+  const openRegister = () => {
+    setShowLogin(false);
+    setShowRegistration(true);
+  };
+
+  // =========================================
+  // CLOSE LOGIN POPUP
+  // =========================================
+
+  const closeLogin = () => {
+    setShowLogin(false);
+  };
+
+  // =========================================
+  // CLOSE REGISTRATION POPUP
+  // =========================================
+
+  const closeRegister = () => {
+    setShowRegistration(false);
+  };
+
+  // =========================================
+  // CUSTOMER-FACING CHATBOT
+  // =========================================
+
   const showChatbot = [
-    "/",
+    "/home",
     "/menu",
     "/profile",
     "/cart",
     "/checkout",
     "/my-orders",
     "/addresses",
+    "/help-support",
   ].includes(location.pathname);
 
   return (
     <div>
-      {/* Header */}
-      {!isMenuPage && !isRatingPage && (
-        <Header
-          openLogin={() => setShowLogin(true)}
-          openRegister={() => setShowRegister(true)}
-        />
-      )}
+      {/* =====================================
+          MAIN APPLICATION HEADER
+          Hidden on public landing page
+      ===================================== */}
 
-      {/* Login Modal */}
+      {!isLandingPage &&
+        !isMenuPage &&
+        !isRatingPage &&
+        !isAuthenticationPage && (
+          <Header
+            openLogin={openLogin}
+            openRegister={openRegister}
+          />
+        )}
+
+      {/* =====================================
+          COMMON LOGIN POPUP
+      ===================================== */}
+
       {showLogin && (
         <LoginModel
-          closeLogin={() => setShowLogin(false)}
-          openRegister={() => {
-            setShowLogin(false);
-            setShowRegister(true);
-          }}
+          closeLogin={closeLogin}
+          openRegister={openRegister}
         />
       )}
 
-      {/* Register Modal */}
-      {showRegister && (
-        <RegisterModel
-          closeRegister={() => setShowRegister(false)}
-          openLogin={() => {
-            setShowRegister(false);
-            setShowLogin(true);
-          }}
+      {/* =====================================
+          COMMON REGISTRATION POPUP
+      ===================================== */}
+
+      {showRegistration && (
+        <RegistrationModel
+          closeRegister={closeRegister}
+          openLogin={openLogin}
         />
       )}
 
-      {/* Application Routes */}
+      {/* =====================================
+          APPLICATION ROUTES
+      ===================================== */}
+
       <Routes>
-        {/* Public pages */}
-        <Route path="/" element={<CustomerHome />} />
-        <Route path="/menu" element={<RestaurantMenu />} />
+        {/* Public FoodSwift Landing Page */}
 
-        {/* Customer Order Rating */}
+        <Route
+          path="/"
+          element={
+            <LandingPage
+              openLogin={openLogin}
+              openRegister={openRegister}
+            />
+          }
+        />
+
+        {/* =================================
+            CUSTOMER HOMEPAGE
+            PUBLIC ACCESS
+            Customers remain here after logout
+        ================================= */}
+
+        <Route
+            path="/home"
+            element={<CustomerHome openLogin={openLogin} />}
+        />
+
+        {/* Restaurant Menu */}
+
+        <Route
+          path="/menu"
+          element={<RestaurantMenu openLogin={openLogin} />}
+        />
+
+        {/* =================================
+            LEGACY AUTHENTICATION ROUTES
+        ================================= */}
+
+        <Route
+          path="/register/customer"
+          element={<Navigate to="/" replace />}
+        />
+
+        <Route
+          path="/register/restaurant"
+          element={<Navigate to="/" replace />}
+        />
+
+        <Route
+          path="/register/delivery"
+          element={<Navigate to="/" replace />}
+        />
+
+        <Route
+          path="/login"
+          element={<Navigate to="/" replace />}
+        />
+
+        {/* =================================
+            CUSTOMER ORDER RATING
+        ================================= */}
+
         <Route
           path="/rate-order/:orderId"
           element={<OrderRating />}
         />
 
-        {/* Customer pages */}
+        {/* =================================
+            PROTECTED CUSTOMER PAGES
+        ================================= */}
+
         <Route
           path="/profile"
           element={
@@ -127,43 +256,6 @@ function AppContent() {
           }
         />
 
-        {/* Restaurant Owner Dashboard */}
-        <Route
-          path="/restaurant-dashboard"
-          element={
-            <ProtectedRoute allowedRole="restaurant_owner">
-              <RestaurantOwnerDashboard />
-            </ProtectedRoute>
-          }
-        />
-
-        {/* Delivery Partner Dashboard */}
-        <Route
-          path="/delivery-dashboard"
-          element={
-            <ProtectedRoute allowedRole="delivery_partner">
-              <DeliveryPartnerDashboard />
-            </ProtectedRoute>
-          }
-        />
-
-        {/* Admin Dashboard */}
-        <Route
-          path="/admin-dashboard"
-          element={
-            <ProtectedRoute allowedRole="admin">
-              <AdminDashboard />
-            </ProtectedRoute>
-          }
-        />
-
-        {/* Password Reset */}
-        <Route
-          path="/reset-password/:uid/:token"
-          element={<ResetPassword />}
-        />
-
-        {/* Saved Addresses */}
         <Route
           path="/addresses"
           element={
@@ -173,18 +265,108 @@ function AppContent() {
           }
         />
 
-        {/* Unknown Routes */}
+        <Route
+          path="/help-support"
+          element={
+            <ProtectedRoute allowedRole="customer">
+              <HelpSupport />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* =================================
+            RESTAURANT OWNER DASHBOARD
+        ================================= */}
+
+        <Route
+          path="/restaurant-dashboard"
+          element={
+            <ProtectedRoute allowedRole="restaurant_owner">
+              <RestaurantOwnerDashboard />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* =================================
+            DELIVERY PARTNER DASHBOARD
+        ================================= */}
+
+        <Route
+          path="/delivery-dashboard"
+          element={
+            <ProtectedRoute allowedRole="delivery_partner">
+              <DeliveryPartnerDashboard />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* =================================
+            ADMIN DASHBOARD
+        ================================= */}
+
+        <Route
+          path="/admin-dashboard"
+          element={
+            <ProtectedRoute
+              allowedRoles={["admin", "staff"]}
+            >
+              <AdminDashboard />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* =================================
+            SUPPORT STAFF DASHBOARD
+        ================================= */}
+
+        <Route
+          path="/support-dashboard"
+          element={
+            <ProtectedRoute
+              allowedRoles={[
+                "admin",
+                "support_manager",
+                "support_agent",
+              ]}
+            >
+              <HelpSupport />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* =================================
+            PASSWORD RESET
+        ================================= */}
+
+        <Route
+          path="/reset-password/:uid/:token"
+          element={<ResetPassword />}
+        />
+
+        {/* =================================
+            UNKNOWN ROUTES
+        ================================= */}
+
         <Route
           path="*"
           element={<Navigate to="/" replace />}
         />
       </Routes>
 
-      {/* FoodSwift AI Chatbot */}
-      {showChatbot && <Chatbot />}
+      {/* =====================================
+          FOODSWIFT AI CHATBOT
+      ===================================== */}
+
+      {!isAuthenticationPage && showChatbot && (
+        <Chatbot />
+      )}
     </div>
   );
 }
+
+// =========================================
+// MAIN APP
+// =========================================
 
 function App() {
   return (

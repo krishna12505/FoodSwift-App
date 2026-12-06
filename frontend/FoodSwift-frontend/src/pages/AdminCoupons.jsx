@@ -4,6 +4,7 @@ import "./AdminCoupons.css";
 import API_BASE_URL from "../config/api";
 
 const API_URL = `${API_BASE_URL}/orders/admin/coupons/`;
+
 const getEmptyForm = () => ({
   code: "",
   description: "",
@@ -11,7 +12,9 @@ const getEmptyForm = () => ({
   discount_value: "",
   minimum_order_amount: "0",
   maximum_discount: "",
-  start_date: new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
+  start_date: new Date(
+    Date.now() - new Date().getTimezoneOffset() * 60000
+  )
     .toISOString()
     .slice(0, 16),
   expiry_date: "",
@@ -68,7 +71,11 @@ const getErrorMessage = (data) => {
   return "Something went wrong. Please try again.";
 };
 
-function AdminCoupons({ getAuthHeaders }) {
+function AdminCoupons({
+  getAuthHeaders,
+  isSuperAdmin = false,
+  staffPermissions = {},
+}) {
   const [coupons, setCoupons] = useState([]);
   const [form, setForm] = useState(getEmptyForm);
   const [editingId, setEditingId] = useState(null);
@@ -82,11 +89,54 @@ function AdminCoupons({ getAuthHeaders }) {
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
 
+  // =========================================
+  // COUPON PERMISSIONS
+  // =========================================
+
+  const permissions = Array.isArray(staffPermissions?.coupons)
+    ? staffPermissions.coupons
+    : [];
+
+  const hasPermission = (action) => {
+    return (
+      isSuperAdmin ||
+      permissions.includes("manage") ||
+      permissions.includes(action)
+    );
+  };
+
+  const canViewCoupons = hasPermission("view");
+  const canCreateCoupon = hasPermission("create");
+  const canEditCoupon = hasPermission("edit");
+  const canDeleteCoupon = hasPermission("delete");
+
+  const canOpenCoupons =
+    canViewCoupons ||
+    canCreateCoupon ||
+    canEditCoupon ||
+    canDeleteCoupon;
+
+  const canShowActions = canEditCoupon || canDeleteCoupon;
+
+  // =========================================
+  // AUTHENTICATION
+  // =========================================
+
   const authHeaders = useCallback(() => {
     return getAuthHeaders ? getAuthHeaders() : {};
   }, [getAuthHeaders]);
 
+  // =========================================
+  // LOAD COUPONS
+  // =========================================
+
   const loadCoupons = useCallback(async () => {
+    if (!canViewCoupons) {
+      setCoupons([]);
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     setError("");
 
@@ -110,11 +160,15 @@ function AdminCoupons({ getAuthHeaders }) {
     } finally {
       setLoading(false);
     }
-  }, [authHeaders]);
+  }, [authHeaders, canViewCoupons]);
 
   useEffect(() => {
     loadCoupons();
   }, [loadCoupons]);
+
+  // =========================================
+  // FORM HANDLING
+  // =========================================
 
   const updateField = (event) => {
     const { name, value, type, checked } = event.target;
@@ -130,7 +184,13 @@ function AdminCoupons({ getAuthHeaders }) {
     setEditingId(null);
   };
 
+  // =========================================
+  // EDIT COUPON
+  // =========================================
+
   const handleEdit = (coupon) => {
+    if (!canEditCoupon) return;
+
     setEditingId(coupon.id);
 
     setForm({
@@ -155,8 +215,24 @@ function AdminCoupons({ getAuthHeaders }) {
       ?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
+  // =========================================
+  // CREATE / UPDATE COUPON
+  // =========================================
+
   const handleSubmit = async (event) => {
     event.preventDefault();
+
+    const isEditing = Boolean(editingId);
+
+    if (isEditing && !canEditCoupon) {
+      setError("You do not have permission to edit coupons.");
+      return;
+    }
+
+    if (!isEditing && !canCreateCoupon) {
+      setError("You do not have permission to create coupons.");
+      return;
+    }
 
     setError("");
     setSuccess("");
@@ -186,6 +262,17 @@ function AdminCoupons({ getAuthHeaders }) {
       Number(form.discount_value) > 100
     ) {
       setError("Percentage discount cannot be greater than 100.");
+      return;
+    }
+
+    if (
+      Number(form.minimum_order_amount || 0) < 0 ||
+      Number(form.per_customer_limit || 1) < 1 ||
+      (form.usage_limit !== "" && Number(form.usage_limit) < 1) ||
+      (form.maximum_discount !== "" &&
+        Number(form.maximum_discount) < 0)
+    ) {
+      setError("Please enter valid coupon limits and amounts.");
       return;
     }
 
@@ -235,7 +322,10 @@ function AdminCoupons({ getAuthHeaders }) {
       );
 
       resetForm();
-      await loadCoupons();
+
+      if (canViewCoupons) {
+        await loadCoupons();
+      }
     } catch (err) {
       setError(err.message || "Unable to save coupon.");
     } finally {
@@ -243,7 +333,13 @@ function AdminCoupons({ getAuthHeaders }) {
     }
   };
 
+  // =========================================
+  // ACTIVATE / DEACTIVATE COUPON
+  // =========================================
+
   const handleToggleStatus = async (coupon) => {
+    if (!canEditCoupon) return;
+
     setError("");
     setSuccess("");
     setActionId(coupon.id);
@@ -267,7 +363,9 @@ function AdminCoupons({ getAuthHeaders }) {
       }
 
       setSuccess(
-        `Coupon ${coupon.is_active ? "deactivated" : "activated"} successfully.`
+        `Coupon ${
+          coupon.is_active ? "deactivated" : "activated"
+        } successfully.`
       );
 
       await loadCoupons();
@@ -278,7 +376,13 @@ function AdminCoupons({ getAuthHeaders }) {
     }
   };
 
+  // =========================================
+  // DELETE COUPON
+  // =========================================
+
   const handleDelete = async (coupon) => {
+    if (!canDeleteCoupon) return;
+
     const confirmed = window.confirm(
       `Are you sure you want to delete coupon "${coupon.code}"?`
     );
@@ -316,6 +420,10 @@ function AdminCoupons({ getAuthHeaders }) {
     }
   };
 
+  // =========================================
+  // FILTERS AND STATISTICS
+  // =========================================
+
   const filteredCoupons = coupons.filter((coupon) => {
     const matchesSearch =
       coupon.code?.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -331,29 +439,57 @@ function AdminCoupons({ getAuthHeaders }) {
 
   const activeCount = coupons.filter((coupon) => coupon.is_active).length;
   const inactiveCount = coupons.length - activeCount;
+
   const totalUsage = coupons.reduce(
     (total, coupon) => total + Number(coupon.usage_count || 0),
     0
   );
 
+  // =========================================
+  // ACCESS CONTROL
+  // =========================================
+
+  if (!canOpenCoupons) {
+    return (
+      <div className="admin-coupons-page">
+        <div className="coupon-alert coupon-alert-error" role="alert">
+          You are not authorized to access Coupon Management.
+          Please contact your Super Admin.
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="admin-coupons-page">
+      {/* PAGE HEADER */}
+
       <div className="admin-coupons-heading">
         <div>
-          <span className="admin-coupons-eyebrow">PROMOTIONS MANAGEMENT</span>
+          <span className="admin-coupons-eyebrow">
+            PROMOTIONS MANAGEMENT
+          </span>
+
           <h2>Coupon Management</h2>
-          <p>Create and manage discount offers for FoodSwift customers.</p>
+
+          <p>
+            Create and manage discount offers for FoodSwift customers.
+          </p>
         </div>
 
-        <button
-          type="button"
-          className="coupon-refresh-button"
-          onClick={loadCoupons}
-          disabled={loading}
-        >
-          ↻ Refresh
-        </button>
+        {canViewCoupons && (
+          <button
+            type="button"
+            className="coupon-refresh-button"
+            onClick={loadCoupons}
+            disabled={loading}
+          >
+            ↻ Refresh
+          </button>
+        )}
       </div>
+
+      {/* ALERTS */}
 
       {error && (
         <div className="coupon-alert coupon-alert-error" role="alert">
@@ -367,375 +503,444 @@ function AdminCoupons({ getAuthHeaders }) {
         </div>
       )}
 
-      <div className="coupon-stat-grid">
-        <div className="coupon-stat-card">
-          <span>Total Coupons</span>
-          <strong>{coupons.length}</strong>
-          <small>All created offers</small>
-        </div>
+      {/* STATISTICS */}
 
-        <div className="coupon-stat-card">
-          <span>Active Coupons</span>
-          <strong>{activeCount}</strong>
-          <small>Currently enabled</small>
-        </div>
-
-        <div className="coupon-stat-card">
-          <span>Inactive Coupons</span>
-          <strong>{inactiveCount}</strong>
-          <small>Currently disabled</small>
-        </div>
-
-        <div className="coupon-stat-card">
-          <span>Total Redemptions</span>
-          <strong>{totalUsage}</strong>
-          <small>Recorded coupon usage</small>
-        </div>
-      </div>
-
-      <section
-        className="coupon-panel coupon-form-panel"
-        id="admin-coupon-form"
-      >
-        <div className="coupon-panel-heading">
-          <div>
-            <h3>{editingId ? "Edit Coupon" : "Create New Coupon"}</h3>
-            <p>
-              {editingId
-                ? "Update the selected coupon details."
-                : "Configure a new discount offer for your customers."}
-            </p>
+      {canViewCoupons && (
+        <div className="coupon-stat-grid">
+          <div className="coupon-stat-card">
+            <span>Total Coupons</span>
+            <strong>{coupons.length}</strong>
+            <small>All created offers</small>
           </div>
 
-          {editingId && (
-            <button
-              type="button"
-              className="coupon-cancel-button"
-              onClick={resetForm}
-            >
-              Cancel Editing
-            </button>
-          )}
+          <div className="coupon-stat-card">
+            <span>Active Coupons</span>
+            <strong>{activeCount}</strong>
+            <small>Currently enabled</small>
+          </div>
+
+          <div className="coupon-stat-card">
+            <span>Inactive Coupons</span>
+            <strong>{inactiveCount}</strong>
+            <small>Currently disabled</small>
+          </div>
+
+          <div className="coupon-stat-card">
+            <span>Total Redemptions</span>
+            <strong>{totalUsage}</strong>
+            <small>Recorded coupon usage</small>
+          </div>
         </div>
+      )}
 
-        <form onSubmit={handleSubmit}>
-          <div className="coupon-form-grid">
-            <label className="coupon-field">
-              <span>Coupon Code *</span>
-              <input
-                type="text"
-                name="code"
-                value={form.code}
-                onChange={updateField}
-                placeholder="e.g. WELCOME10"
-                maxLength={30}
-                required
-              />
-            </label>
+      {/* CREATE / EDIT FORM */}
 
-            <label className="coupon-field">
-              <span>Description</span>
-              <input
-                type="text"
-                name="description"
-                value={form.description}
-                onChange={updateField}
-                placeholder="Welcome offer for new customers"
-              />
-            </label>
+      {(canCreateCoupon || (editingId && canEditCoupon)) && (
+        <section
+          className="coupon-panel coupon-form-panel"
+          id="admin-coupon-form"
+        >
+          <div className="coupon-panel-heading">
+            <div>
+              <h3>{editingId ? "Edit Coupon" : "Create New Coupon"}</h3>
 
-            <label className="coupon-field">
-              <span>Discount Type *</span>
-              <select
-                name="discount_type"
-                value={form.discount_type}
-                onChange={updateField}
-                required
+              <p>
+                {editingId
+                  ? "Update the selected coupon details."
+                  : "Configure a new discount offer for your customers."}
+              </p>
+            </div>
+
+            {editingId && (
+              <button
+                type="button"
+                className="coupon-cancel-button"
+                onClick={resetForm}
+                disabled={saving}
               >
-                <option value="percentage">Percentage (%)</option>
-                <option value="fixed">Fixed Amount (₹)</option>
-              </select>
-            </label>
+                Cancel Editing
+              </button>
+            )}
+          </div>
 
-            <label className="coupon-field">
+          <form onSubmit={handleSubmit}>
+            <div className="coupon-form-grid">
+              <label className="coupon-field">
+                <span>Coupon Code *</span>
+
+                <input
+                  type="text"
+                  name="code"
+                  value={form.code}
+                  onChange={updateField}
+                  placeholder="e.g. WELCOME10"
+                  maxLength={30}
+                  required
+                />
+              </label>
+
+              <label className="coupon-field">
+                <span>Description</span>
+
+                <input
+                  type="text"
+                  name="description"
+                  value={form.description}
+                  onChange={updateField}
+                  placeholder="Welcome offer for new customers"
+                />
+              </label>
+
+              <label className="coupon-field">
+                <span>Discount Type *</span>
+
+                <select
+                  name="discount_type"
+                  value={form.discount_type}
+                  onChange={updateField}
+                  required
+                >
+                  <option value="percentage">Percentage (%)</option>
+                  <option value="fixed">Fixed Amount (₹)</option>
+                </select>
+              </label>
+
+              <label className="coupon-field">
+                <span>
+                  Discount Value *{" "}
+                  {form.discount_type === "percentage" ? "(%)" : "(₹)"}
+                </span>
+
+                <input
+                  type="number"
+                  name="discount_value"
+                  value={form.discount_value}
+                  onChange={updateField}
+                  placeholder="Enter discount"
+                  min="0.01"
+                  step="0.01"
+                  required
+                />
+              </label>
+
+              <label className="coupon-field">
+                <span>Minimum Order Amount (₹)</span>
+
+                <input
+                  type="number"
+                  name="minimum_order_amount"
+                  value={form.minimum_order_amount}
+                  onChange={updateField}
+                  min="0"
+                  step="0.01"
+                />
+              </label>
+
+              <label className="coupon-field">
+                <span>Maximum Discount (₹)</span>
+
+                <input
+                  type="number"
+                  name="maximum_discount"
+                  value={form.maximum_discount}
+                  onChange={updateField}
+                  placeholder="Leave blank for no limit"
+                  min="0"
+                  step="0.01"
+                />
+              </label>
+
+              <label className="coupon-field">
+                <span>Start Date & Time *</span>
+
+                <input
+                  type="datetime-local"
+                  name="start_date"
+                  value={form.start_date}
+                  onChange={updateField}
+                  required
+                />
+              </label>
+
+              <label className="coupon-field">
+                <span>Expiry Date & Time *</span>
+
+                <input
+                  type="datetime-local"
+                  name="expiry_date"
+                  value={form.expiry_date}
+                  onChange={updateField}
+                  required
+                />
+              </label>
+
+              <label className="coupon-field">
+                <span>Total Usage Limit</span>
+
+                <input
+                  type="number"
+                  name="usage_limit"
+                  value={form.usage_limit}
+                  onChange={updateField}
+                  placeholder="Leave blank for unlimited"
+                  min="1"
+                  step="1"
+                />
+              </label>
+
+              <label className="coupon-field">
+                <span>Per Customer Limit *</span>
+
+                <input
+                  type="number"
+                  name="per_customer_limit"
+                  value={form.per_customer_limit}
+                  onChange={updateField}
+                  min="1"
+                  step="1"
+                  required
+                />
+              </label>
+            </div>
+
+            <label className="coupon-active-toggle">
+              <input
+                type="checkbox"
+                name="is_active"
+                checked={form.is_active}
+                onChange={updateField}
+              />
+
               <span>
-                Discount Value *{" "}
-                {form.discount_type === "percentage" ? "(%)" : "(₹)"}
+                <strong>Activate coupon</strong>
+
+                <small>
+                  Allow customers to use this coupon when eligible.
+                </small>
               </span>
-              <input
-                type="number"
-                name="discount_value"
-                value={form.discount_value}
-                onChange={updateField}
-                placeholder="Enter discount"
-                min="0.01"
-                step="0.01"
-                required
-              />
             </label>
 
-            <label className="coupon-field">
-              <span>Minimum Order Amount (₹)</span>
-              <input
-                type="number"
-                name="minimum_order_amount"
-                value={form.minimum_order_amount}
-                onChange={updateField}
-                min="0"
-                step="0.01"
-              />
-            </label>
+            <div className="coupon-form-actions">
+              <button
+                type="button"
+                className="coupon-cancel-button"
+                onClick={resetForm}
+                disabled={saving}
+              >
+                Clear
+              </button>
 
-            <label className="coupon-field">
-              <span>Maximum Discount (₹)</span>
-              <input
-                type="number"
-                name="maximum_discount"
-                value={form.maximum_discount}
-                onChange={updateField}
-                placeholder="Leave blank for no limit"
-                min="0"
-                step="0.01"
-              />
-            </label>
+              <button
+                type="submit"
+                className="coupon-save-button"
+                disabled={
+                  saving ||
+                  (editingId ? !canEditCoupon : !canCreateCoupon)
+                }
+              >
+                {saving
+                  ? "Saving..."
+                  : editingId
+                  ? "Update Coupon"
+                  : "Create Coupon"}
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
 
-            <label className="coupon-field">
-              <span>Start Date & Time *</span>
-              <input
-                type="datetime-local"
-                name="start_date"
-                value={form.start_date}
-                onChange={updateField}
-                required
-              />
-            </label>
+      {/* COUPON LIST */}
 
-            <label className="coupon-field">
-              <span>Expiry Date & Time *</span>
-              <input
-                type="datetime-local"
-                name="expiry_date"
-                value={form.expiry_date}
-                onChange={updateField}
-                required
-              />
-            </label>
+      {canViewCoupons && (
+        <section className="coupon-panel coupon-list-panel">
+          <div className="coupon-panel-heading coupon-list-heading">
+            <div>
+              <h3>All Coupons</h3>
 
-            <label className="coupon-field">
-              <span>Total Usage Limit</span>
-              <input
-                type="number"
-                name="usage_limit"
-                value={form.usage_limit}
-                onChange={updateField}
-                placeholder="Leave blank for unlimited"
-                min="1"
-                step="1"
-              />
-            </label>
+              <p>
+                View, edit and manage your discount campaigns.
+              </p>
+            </div>
 
-            <label className="coupon-field">
-              <span>Per Customer Limit *</span>
+            <div className="coupon-filters">
               <input
-                type="number"
-                name="per_customer_limit"
-                value={form.per_customer_limit}
-                onChange={updateField}
-                min="1"
-                step="1"
-                required
+                type="search"
+                placeholder="Search coupon..."
+                value={searchTerm}
+                onChange={(event) => setSearchTerm(event.target.value)}
               />
-            </label>
+
+              <select
+                value={statusFilter}
+                onChange={(event) => setStatusFilter(event.target.value)}
+              >
+                <option value="all">All Status</option>
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+              </select>
+            </div>
           </div>
 
-          <label className="coupon-active-toggle">
-            <input
-              type="checkbox"
-              name="is_active"
-              checked={form.is_active}
-              onChange={updateField}
-            />
-            <span>
-              <strong>Activate coupon</strong>
-              <small>Allow customers to use this coupon when eligible.</small>
-            </span>
-          </label>
+          {loading ? (
+            <div className="coupon-empty-state">
+              Loading coupons...
+            </div>
+          ) : filteredCoupons.length === 0 ? (
+            <div className="coupon-empty-state">
+              <strong>No coupons found</strong>
 
-          <div className="coupon-form-actions">
-            <button
-              type="button"
-              className="coupon-cancel-button"
-              onClick={resetForm}
-              disabled={saving}
-            >
-              Clear
-            </button>
-
-            <button
-              type="submit"
-              className="coupon-save-button"
-              disabled={saving}
-            >
-              {saving
-                ? "Saving..."
-                : editingId
-                ? "Update Coupon"
-                : "Create Coupon"}
-            </button>
-          </div>
-        </form>
-      </section>
-
-      <section className="coupon-panel coupon-list-panel">
-        <div className="coupon-panel-heading coupon-list-heading">
-          <div>
-            <h3>All Coupons</h3>
-            <p>View, edit and manage your discount campaigns.</p>
-          </div>
-
-          <div className="coupon-filters">
-            <input
-              type="search"
-              placeholder="Search coupon..."
-              value={searchTerm}
-              onChange={(event) => setSearchTerm(event.target.value)}
-            />
-
-            <select
-              value={statusFilter}
-              onChange={(event) => setStatusFilter(event.target.value)}
-            >
-              <option value="all">All Status</option>
-              <option value="active">Active</option>
-              <option value="inactive">Inactive</option>
-            </select>
-          </div>
-        </div>
-
-        {loading ? (
-          <div className="coupon-empty-state">Loading coupons...</div>
-        ) : filteredCoupons.length === 0 ? (
-          <div className="coupon-empty-state">
-            <strong>No coupons found</strong>
-            <p>
-              {coupons.length === 0
-                ? "Create your first coupon using the form above."
-                : "Try changing your search or status filter."}
-            </p>
-          </div>
-        ) : (
-          <div className="coupon-table-wrapper">
-            <table className="coupon-table">
-              <thead>
-                <tr>
-                  <th>Coupon</th>
-                  <th>Discount</th>
-                  <th>Minimum Order</th>
-                  <th>Usage</th>
-                  <th>Validity</th>
-                  <th>Status</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {filteredCoupons.map((coupon) => (
-                  <tr key={coupon.id}>
-                    <td>
-                      <strong className="coupon-code">
-                        {coupon.code}
-                      </strong>
-                      <small className="coupon-description">
-                        {coupon.description || "No description"}
-                      </small>
-                    </td>
-
-                    <td>
-                      <strong>
-                        {coupon.discount_type === "percentage"
-                          ? `${Number(coupon.discount_value)}%`
-                          : `₹${Number(coupon.discount_value).toFixed(2)}`}
-                      </strong>
-                      {coupon.maximum_discount !== null &&
-                        coupon.maximum_discount !== undefined && (
-                          <small className="coupon-description">
-                            Max ₹{Number(coupon.maximum_discount).toFixed(2)}
-                          </small>
-                        )}
-                    </td>
-
-                    <td>
-                      ₹
-                      {Number(
-                        coupon.minimum_order_amount || 0
-                      ).toFixed(2)}
-                    </td>
-
-                    <td>
-                      <strong>{coupon.usage_count || 0}</strong>
-                      <small className="coupon-description">
-                        {coupon.usage_limit ?? "Unlimited"} limit
-                      </small>
-                    </td>
-
-                    <td>
-                      <small className="coupon-date-label">Starts</small>
-                      <span>{formatDate(coupon.start_date)}</span>
-                      <small className="coupon-date-label">Expires</small>
-                      <span>{formatDate(coupon.expiry_date)}</span>
-                    </td>
-
-                    <td>
-                      <span
-                        className={`coupon-status ${
-                          coupon.is_active ? "is-active" : "is-inactive"
-                        }`}
-                      >
-                        {coupon.is_active ? "Active" : "Inactive"}
-                      </span>
-                    </td>
-
-                    <td>
-                      <div className="coupon-action-buttons">
-                        <button
-                          type="button"
-                          className="coupon-edit-button"
-                          onClick={() => handleEdit(coupon)}
-                          disabled={actionId === coupon.id}
-                        >
-                          Edit
-                        </button>
-
-                        <button
-                          type="button"
-                          className="coupon-toggle-button"
-                          onClick={() => handleToggleStatus(coupon)}
-                          disabled={actionId === coupon.id}
-                        >
-                          {actionId === coupon.id
-                            ? "Please wait..."
-                            : coupon.is_active
-                            ? "Deactivate"
-                            : "Activate"}
-                        </button>
-
-                        <button
-                          type="button"
-                          className="coupon-delete-button"
-                          onClick={() => handleDelete(coupon)}
-                          disabled={actionId === coupon.id}
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    </td>
+              <p>
+                {coupons.length === 0
+                  ? "No coupons have been created yet."
+                  : "Try changing your search or status filter."}
+              </p>
+            </div>
+          ) : (
+            <div className="coupon-table-wrapper">
+              <table className="coupon-table">
+                <thead>
+                  <tr>
+                    <th>Coupon</th>
+                    <th>Discount</th>
+                    <th>Minimum Order</th>
+                    <th>Usage</th>
+                    <th>Validity</th>
+                    <th>Status</th>
+                    {canShowActions && <th>Actions</th>}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+                </thead>
+
+                <tbody>
+                  {filteredCoupons.map((coupon) => (
+                    <tr key={coupon.id}>
+                      <td>
+                        <strong className="coupon-code">
+                          {coupon.code}
+                        </strong>
+
+                        <small className="coupon-description">
+                          {coupon.description || "No description"}
+                        </small>
+                      </td>
+
+                      <td>
+                        <strong>
+                          {coupon.discount_type === "percentage"
+                            ? `${Number(coupon.discount_value)}%`
+                            : `₹${Number(coupon.discount_value).toFixed(2)}`}
+                        </strong>
+
+                        {coupon.maximum_discount !== null &&
+                          coupon.maximum_discount !== undefined && (
+                            <small className="coupon-description">
+                              Max ₹
+                              {Number(coupon.maximum_discount).toFixed(2)}
+                            </small>
+                          )}
+                      </td>
+
+                      <td>
+                        ₹
+                        {Number(
+                          coupon.minimum_order_amount || 0
+                        ).toFixed(2)}
+                      </td>
+
+                      <td>
+                        <strong>{coupon.usage_count || 0}</strong>
+
+                        <small className="coupon-description">
+                          {coupon.usage_limit ?? "Unlimited"} limit
+                        </small>
+                      </td>
+
+                      <td>
+                        <small className="coupon-date-label">
+                          Starts
+                        </small>
+
+                        <span>{formatDate(coupon.start_date)}</span>
+
+                        <small className="coupon-date-label">
+                          Expires
+                        </small>
+
+                        <span>{formatDate(coupon.expiry_date)}</span>
+                      </td>
+
+                      <td>
+                        <span
+                          className={`coupon-status ${
+                            coupon.is_active
+                              ? "is-active"
+                              : "is-inactive"
+                          }`}
+                        >
+                          {coupon.is_active ? "Active" : "Inactive"}
+                        </span>
+                      </td>
+
+                      {canShowActions && (
+                        <td>
+                          <div className="coupon-action-buttons">
+                            {canEditCoupon && (
+                              <>
+                                <button
+                                  type="button"
+                                  className="coupon-edit-button"
+                                  onClick={() => handleEdit(coupon)}
+                                  disabled={actionId === coupon.id}
+                                >
+                                  Edit
+                                </button>
+
+                                <button
+                                  type="button"
+                                  className="coupon-toggle-button"
+                                  onClick={() =>
+                                    handleToggleStatus(coupon)
+                                  }
+                                  disabled={actionId === coupon.id}
+                                >
+                                  {actionId === coupon.id
+                                    ? "Please wait..."
+                                    : coupon.is_active
+                                    ? "Deactivate"
+                                    : "Activate"}
+                                </button>
+                              </>
+                            )}
+
+                            {canDeleteCoupon && (
+                              <button
+                                type="button"
+                                className="coupon-delete-button"
+                                onClick={() => handleDelete(coupon)}
+                                disabled={actionId === coupon.id}
+                              >
+                                Delete
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* CREATE-ONLY / ACTION-ONLY STAFF MESSAGE */}
+
+      {!canViewCoupons && (
+        <div className="coupon-alert">
+          You have permission to perform assigned coupon operations,
+          but you do not have permission to view the coupon list.
+        </div>
+      )}
     </div>
   );
 }

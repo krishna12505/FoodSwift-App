@@ -1,3 +1,4 @@
+
 from django.contrib.auth.models import AbstractUser
 from django.db import models
 
@@ -8,6 +9,17 @@ class Account(AbstractUser):
         CUSTOMER = "customer", "Customer"
         RESTAURANT_OWNER = "restaurant_owner", "Restaurant Owner"
         DELIVERY_PARTNER = "delivery_partner", "Delivery Partner"
+
+        # FoodSwift Administration
+        ADMIN = "admin", "Super Admin"
+        STAFF = "staff", "Staff"
+        SUPPORT_MANAGER = "support_manager", "Support Manager"
+        SUPPORT_AGENT = "support_agent", "Support Agent"
+
+    class DeliveryPartnerStatus(models.TextChoices):
+        PENDING = "pending", "Pending Approval"
+        APPROVED = "approved", "Approved"
+        REJECTED = "rejected", "Rejected"
 
     name = models.CharField(max_length=100)
     email = models.EmailField(unique=True)
@@ -23,8 +35,88 @@ class Account(AbstractUser):
         default=Role.CUSTOMER,
     )
 
+    delivery_partner_status = models.CharField(
+        max_length=20,
+        choices=DeliveryPartnerStatus.choices,
+        default=DeliveryPartnerStatus.PENDING,
+    )
+
     def __str__(self):
         return self.email
+
+
+class RegistrationDraft(models.Model):
+    """
+    Temporarily stores registration details until email OTP verification.
+    The password is stored as a hash, never as plain text.
+    """
+
+    class RegistrationRole(models.TextChoices):
+        CUSTOMER = "customer", "Customer"
+        RESTAURANT_OWNER = "restaurant_owner", "Restaurant Owner"
+        DELIVERY_PARTNER = "delivery_partner", "Delivery Partner"
+
+    name = models.CharField(max_length=100)
+    email = models.EmailField()
+    phone = models.CharField(max_length=15, blank=True)
+
+    password_hash = models.CharField(max_length=256)
+
+    role = models.CharField(
+        max_length=30,
+        choices=RegistrationRole.choices,
+    )
+
+    email_verified = models.BooleanField(default=False)
+
+    expires_at = models.DateTimeField()
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["email", "role"]),
+            models.Index(fields=["expires_at"]),
+        ]
+
+    def __str__(self):
+        return f"{self.email} - {self.role}"
+
+
+class EmailOTPVerification(models.Model):
+    """
+    Stores a hashed email OTP linked to a registration draft.
+    """
+
+    registration = models.ForeignKey(
+        RegistrationDraft,
+        on_delete=models.CASCADE,
+        related_name="email_otps",
+    )
+
+    otp_hash = models.CharField(max_length=256)
+
+    expires_at = models.DateTimeField()
+
+    attempts = models.PositiveSmallIntegerField(default=0)
+
+    is_verified = models.BooleanField(default=False)
+
+    last_sent_at = models.DateTimeField(auto_now_add=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["registration", "is_verified"]),
+            models.Index(fields=["expires_at"]),
+        ]
+
+    def __str__(self):
+        return f"Email OTP - {self.registration.email}"
 
 
 class SavedAddress(models.Model):
@@ -65,3 +157,113 @@ class SavedAddress(models.Model):
 
     def __str__(self):
         return f"{self.get_label_display()} - {self.customer.email}"
+
+
+class Department(models.Model):
+    name = models.CharField(max_length=100, unique=True)
+    description = models.TextField(blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
+class Designation(models.Model):
+    department = models.ForeignKey(
+        Department,
+        on_delete=models.PROTECT,
+        related_name="designations",
+    )
+
+    name = models.CharField(max_length=100)
+    description = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["department", "name"],
+                name="unique_designation_per_department",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.name} - {self.department.name}"
+
+
+class StaffProfile(models.Model):
+
+    class EmploymentType(models.TextChoices):
+        FULL_TIME = "full_time", "Full Time"
+        PART_TIME = "part_time", "Part Time"
+        CONTRACT = "contract", "Contract"
+
+    account = models.OneToOneField(
+        Account,
+        on_delete=models.CASCADE,
+        related_name="staff_profile",
+    )
+
+    employee_id = models.CharField(
+        max_length=20,
+        unique=True,
+    )
+
+    department = models.ForeignKey(
+        Department,
+        on_delete=models.PROTECT,
+        related_name="staff_members",
+    )
+
+    designation = models.ForeignKey(
+        Designation,
+        on_delete=models.PROTECT,
+        related_name="staff_members",
+    )
+
+    joining_date = models.DateField(
+        null=True,
+        blank=True,
+    )
+
+    employment_type = models.CharField(
+        max_length=20,
+        choices=EmploymentType.choices,
+        default=EmploymentType.FULL_TIME,
+    )
+
+    emergency_contact = models.CharField(
+        max_length=15,
+        blank=True,
+    )
+
+    # -----------------------------------------
+    # STAFF MODULE PERMISSIONS
+    # Assigned and managed by Super Admin
+    # -----------------------------------------
+
+    permissions = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="Module-level permissions assigned by the Super Admin."
+    )
+
+    created_by = models.ForeignKey(
+        Account,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="created_staff_members",
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.employee_id} - {self.account.name}"

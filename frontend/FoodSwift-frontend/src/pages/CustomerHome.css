@@ -1858,3 +1858,233 @@
         padding: 16px;
     }
 }
+
+/* FOODSWIFT FOOTER SUPPORT LINK */
+
+.footer-links {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.footer-links button {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+
+    padding: 10px 16px;
+    border: 1px solid #eeeeee;
+    border-radius: 8px;
+
+    background: transparent;
+    color: #444444;
+
+    font-size: 14px;
+    font-weight: 600;
+
+    cursor: pointer;
+    transition: all 0.25s ease;
+}
+
+.footer-links button::before {
+    content: "◉";
+    color: #f47716;
+    font-size: 17px;
+}
+
+.footer-links button:hover {
+    color: #f47716;
+    border-color: #f47716;
+    background: #fff7f0;
+    transform: translateY(-2px);
+}
+
+@media (max-width: 600px) {
+    .footer-links {
+        margin: 12px 0;
+    }
+
+    .footer-links button {
+        width: 100%;
+        justify-content: center;
+    }
+}
+
+/* =====================================
+   FLOATING FOODSWIFT CUSTOMER SUPPORT
+===================================== */
+
+.floating-support-button {
+    position: fixed;
+    left: 28px;
+    right: auto;
+    bottom: 28px;
+    z-index: 999;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+
+    padding: 15px 21px;
+    border: none;
+    border-radius: 50px;
+
+    background: linear-gradient(135deg, #ff7a18, #ed5b16);
+    color: #ffffff;
+
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.2px;
+
+    box-shadow: 0 8px 25px rgba(237, 91, 22, 0.28);
+
+    cursor: pointer;
+    transition: transform 0.25s ease,
+                box-shadow 0.25s ease,
+                background 0.25s ease;
+}
+
+.floating-support-button:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 12px 30px rgba(237, 91, 22, 0.4);
+}
+
+.floating-support-button:focus-visible {
+    outline: 3px solid rgba(237, 91, 22, 0.35);
+    outline-offset: 4px;
+}
+
+@media (max-width: 600px) {
+    .floating-support-button {
+        left: 16px;
+        right: auto;
+        bottom: 18px;
+        padding: 15px;
+        border-radius: 50%;
+        width: 54px;
+        height: 54px;
+    }
+
+    .floating-support-button span {
+        display: none;
+    }
+}
+
+
+/* =========================================
+   FOODSWIFT PREMIUM FOOTER
+========================================= */
+
+.foodswift-footer {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr 1fr;
+    align-items: center;
+    gap: 35px;
+    padding: 48px 7% 25px;
+    background: #211a16;
+    color: #ffffff;
+    border-top: 3px solid var(--fs-orange);
+}
+
+.footer-brand strong {
+    display: inline-block;
+    color: #ffffff;
+    font-size: 30px;
+    font-weight: 900;
+    letter-spacing: -1.2px;
+}
+
+.footer-brand strong span {
+    color: var(--fs-orange);
+}
+
+.footer-brand p {
+    margin: 9px 0 0;
+    color: #c9bdb4;
+    font-size: 13px;
+}
+
+.foodswift-footer > p {
+    margin: 0;
+    color: #c9bdb4;
+    font-size: 13px;
+    line-height: 1.8;
+    text-align: center;
+}
+
+.footer-links {
+    display: flex;
+    justify-content: flex-end;
+}
+
+.footer-links button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    padding: 12px 19px;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.07);
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 650;
+    cursor: pointer;
+    transition: 0.25s ease;
+}
+
+.footer-links button::before {
+    content: "◉";
+    color: var(--fs-orange);
+    font-size: 17px;
+}
+
+.footer-links button:hover {
+    border-color: var(--fs-orange);
+    background: var(--fs-orange);
+    color: #ffffff;
+    transform: translateY(-2px);
+}
+
+.footer-links button:hover::before {
+    color: #ffffff;
+}
+
+.foodswift-footer > small {
+    grid-column: 1 / -1;
+    display: block;
+    margin-top: 15px;
+    padding-top: 20px;
+    border-top: 1px solid rgba(255, 255, 255, 0.13);
+    color: #a99b91;
+    font-size: 11px;
+    text-align: center;
+}
+
+/* Footer responsive */
+
+@media (max-width: 700px) {
+    .foodswift-footer {
+        grid-template-columns: 1fr;
+        gap: 20px;
+        padding: 35px 6% 22px;
+        text-align: center;
+    }
+
+    .footer-brand strong {
+        font-size: 27px;
+    }
+
+    .foodswift-footer > p {
+        text-align: center;
+    }
+
+    .footer-links {
+        justify-content: center;
+    }
+
+    .foodswift-footer > small {
+        margin-top: 5px;
+    }
+}

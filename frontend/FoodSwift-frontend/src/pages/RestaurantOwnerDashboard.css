@@ -1,10 +1,4 @@
 
-/* =========================================================
-   FOODSWIFT — RESTAURANT OWNER DASHBOARD
-   Main stylesheet for RestaurantOwnerDashboard.jsx
-   ========================================================= */
-
-/* ---------- Global dashboard styles ---------- */
 
 .owner-dashboard,
 .owner-dashboard * {
@@ -128,6 +122,9 @@
   background: #fff;
   border-right: 1px solid #eee;
   box-shadow: 4px 0 24px rgba(20, 20, 20, 0.025);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 
 .owner-brand {
@@ -696,10 +693,14 @@
 
 .owner-table-wrap {
   width: 100%;
+  max-width: 100%;
   overflow-x: auto;
+  overflow-y: hidden;
   border: 1px solid #ededed;
   border-radius: 10px;
   scrollbar-width: thin;
+  scrollbar-color: #d5d5d5 #f7f7f7;
+  -webkit-overflow-scrolling: touch;
 }
 
 .owner-table {
@@ -1354,10 +1355,11 @@
   }
 
   .owner-welcome-icon {
-    width: 57px;
-    height: 57px;
-    border-radius: 16px;
-    font-size: 29px;
+    width: 52px;
+    height: 52px;
+    min-width: 52px;
+    border-radius: 14px;
+    font-size: 26px;
   }
 
   .owner-stat-grid {
@@ -1513,8 +1515,12 @@
 /* ===== Delivery Partner Assignment ===== */
 
 .owner-table td:last-child {
-  min-width: 210px;
   vertical-align: middle;
+}
+
+.owner-table td:last-child:has(select),
+.owner-table td:last-child:has(.owner-primary) {
+  min-width: 210px;
 }
 
 .owner-table td:last-child select {
@@ -1607,4 +1613,70 @@
   .owner-table td:last-child select {
     min-width: 170px;
   }
+}
+
+/* ---------- Extra small mobile screens ---------- */
+
+@media (max-width: 380px) {
+  .owner-welcome {
+    gap: 10px;
+    padding: 19px 14px;
+  }
+
+  .owner-welcome-icon {
+    display: none;
+  }
+
+  .owner-welcome h2 {
+    font-size: 19px;
+  }
+
+  .owner-stat-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .owner-stat-card {
+    min-height: 100px;
+  }
+
+  .owner-topbar {
+    padding-right: 10px;
+    padding-left: 10px;
+  }
+
+  .owner-content {
+    padding-right: 10px;
+    padding-left: 10px;
+  }
+}
+
+/* ---------- Additional interaction improvements ---------- */
+
+.owner-dashboard input,
+.owner-dashboard select {
+  max-width: 100%;
+}
+
+.owner-dashboard button:focus-visible,
+.owner-dashboard input:focus-visible,
+.owner-dashboard select:focus-visible {
+  outline: 3px solid rgba(255, 130, 0, 0.3);
+  outline-offset: 2px;
+}
+
+.owner-table-wrap::-webkit-scrollbar {
+  height: 7px;
+}
+
+.owner-table-wrap::-webkit-scrollbar-track {
+  background: #f7f7f7;
+}
+
+.owner-table-wrap::-webkit-scrollbar-thumb {
+  border-radius: 10px;
+  background: #d5d5d5;
+}
+
+.owner-table-wrap::-webkit-scrollbar-thumb:hover {
+  background: #bdbdbd;
 }

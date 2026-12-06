@@ -15,7 +15,10 @@ from rest_framework.response import Response
 from rest_framework.permissions import (
     AllowAny,
     IsAuthenticated,
-    IsAdminUser,
+)
+
+from apps.accounts.permissions import (
+    IsSuperAdminOrStaffModulePermission,
 )
 
 from .models import (
@@ -36,9 +39,9 @@ from .serializers import (
 logger = logging.getLogger(__name__)
 
 
-
+# ==========================================
 # N8N FEEDBACK WEBHOOK
-
+# ==========================================
 
 def send_foodswift_feedback_webhook(feedback):
 
@@ -90,7 +93,9 @@ def send_foodswift_feedback_webhook(feedback):
         )
 
 
-# FOOD ITEM RATING
+# ==========================================
+# CUSTOMER FOOD ITEM RATING
+# ==========================================
 
 class FoodRatingView(APIView):
 
@@ -312,7 +317,8 @@ class OrderFeedbackView(APIView):
 
 class AdminFoodRatingListView(APIView):
 
-    permission_classes = [IsAdminUser]
+    permission_classes = [IsSuperAdminOrStaffModulePermission]
+    staff_module = "reviews"
 
     def get(self, request):
 
@@ -372,7 +378,8 @@ class AdminFoodRatingListView(APIView):
 
 class AdminFoodRatingDetailView(APIView):
 
-    permission_classes = [IsAdminUser]
+    permission_classes = [IsSuperAdminOrStaffModulePermission]
+    staff_module = "reviews"
 
     def delete(self, request, rating_id):
 
@@ -389,14 +396,15 @@ class AdminFoodRatingDetailView(APIView):
         )
 
 
-
 # ==========================================
 # ADMIN NOTIFICATIONS
 # ==========================================
 
 class AdminNotificationListView(APIView):
 
-    permission_classes = [IsAdminUser]
+    permission_classes = [IsSuperAdminOrStaffModulePermission]
+    staff_module = "reviews"
+    staff_action = "view"
 
     def get(self, request):
 
@@ -438,7 +446,9 @@ class AdminNotificationListView(APIView):
 
 class AdminNotificationReadView(APIView):
 
-    permission_classes = [IsAdminUser]
+    permission_classes = [IsSuperAdminOrStaffModulePermission]
+    staff_module = "notifications"
+    staff_action = "manage"
 
     def post(self, request, notification_id):
 

@@ -59,7 +59,7 @@ const categories = [
     },
 ];
 
-function CustomerHome() {
+function CustomerHome({ openLogin }) {
     const [search, setSearch] = useState("");
     const [selectedCategory, setSelectedCategory] = useState("All");
     const [favorites, setFavorites] = useState([]);
@@ -76,7 +76,19 @@ function CustomerHome() {
     const navigate = useNavigate();
     const categorySliderRef = useRef(null);
 
-    // Voice recognition hook
+    // Check whether a customer is logged in.
+    function requireCustomerLogin() {
+        const accessToken = localStorage.getItem("accessToken");
+
+        if (!accessToken) {
+            openLogin?.();
+            return false;
+        }
+
+        return true;
+    }
+
+    // Voice recognition hook.
     const {
         language,
         setLanguage,
@@ -167,9 +179,11 @@ function CustomerHome() {
             } catch (error) {
                 if (error.name !== "AbortError") {
                     console.error("Food search error:", error);
+
                     setFoodSearchError(
                         "Unable to search food items."
                     );
+
                     setFoodItems([]);
                 }
             } finally {
@@ -237,11 +251,24 @@ function CustomerHome() {
 
     // Add or remove a restaurant from favourites.
     function toggleFavorite(id) {
+        if (!requireCustomerLogin()) {
+            return;
+        }
+
         setFavorites((previous) =>
             previous.includes(id)
                 ? previous.filter((item) => item !== id)
                 : [...previous, id]
         );
+    }
+
+    // Show favourites only after login.
+    function handleFavoritesFilter() {
+        if (!requireCustomerLogin()) {
+            return;
+        }
+
+        setShowFavorites((previous) => !previous);
     }
 
     // Navigate to restaurant listings.
@@ -250,6 +277,15 @@ function CustomerHome() {
             behavior: "smooth",
             block: "start",
         });
+    }
+
+    // Open support only after customer login.
+    function openCustomerSupport() {
+        if (!requireCustomerLogin()) {
+            return;
+        }
+
+        navigate("/help-support");
     }
 
     return (
@@ -624,9 +660,7 @@ function CustomerHome() {
                         className={`favorites-filter ${
                             showFavorites ? "active" : ""
                         }`}
-                        onClick={() =>
-                            setShowFavorites((previous) => !previous)
-                        }
+                        onClick={handleFavoritesFilter}
                     >
                         ♥ {showFavorites ? "Show All" : "Favourites"}
                     </button>
@@ -829,10 +863,47 @@ function CustomerHome() {
 
                 <p>Discover local food. Order with ease.</p>
 
+                <div className="footer-links">
+                    <button
+                        type="button"
+                        onClick={openCustomerSupport}
+                    >
+                        Help & Support
+                    </button>
+                </div>
+
                 <small>
                     © {new Date().getFullYear()} FoodSwift
                 </small>
             </footer>
+
+            {/* FLOATING CUSTOMER SUPPORT */}
+            <button
+                type="button"
+                className="floating-support-button"
+                onClick={openCustomerSupport}
+                aria-label="Open FoodSwift Help and Support"
+                title="FoodSwift Care"
+            >
+                <svg
+                    viewBox="0 0 24 24"
+                    width="23"
+                    height="23"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                >
+                    <path d="M3 13v-2a9 9 0 0 1 18 0v2" />
+                    <path d="M5 13h2v6H5a2 2 0 0 1-2-2v-2a2 2 0 0 1 2-2Z" />
+                    <path d="M17 13h2a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2h-2v-6Z" />
+                    <path d="M17 20c-.8 1-2 1.5-4 1.5" />
+                </svg>
+
+                <span>Help & Support</span>
+            </button>
         </main>
     );
 }

@@ -1,9 +1,9 @@
-
 from django.urls import path
 
 from .views import (
     OrderListCreateView,
     OrderDetailView,
+    CustomerCancelOrderView,
     RestaurantOrderListView,
     DeliveryOrderListView,
     DeliveryLocationUpdateView,
@@ -29,6 +29,11 @@ urlpatterns = [
     # Customer orders
     path("", OrderListCreateView.as_view(), name="order-list-create"),
     path("<int:pk>/", OrderDetailView.as_view(), name="order-detail"),
+    path(
+        "<int:pk>/cancel/",
+        CustomerCancelOrderView.as_view(),
+        name="customer-cancel-order",
+    ),
 
     # Restaurant orders
     path("restaurant/", RestaurantOrderListView.as_view(), name="restaurant-orders"),
@@ -68,19 +73,44 @@ urlpatterns = [
     path("admin/reports/", AdminReportsView.as_view(), name="admin-reports"),
 
     # n8n abandoned cart automation
-    path("n8n/abandoned-carts/", N8nAbandonedCartListView.as_view(), name="n8n-abandoned-carts"),
-    path("n8n/mark-reminder-sent/", N8nMarkCartReminderSentView.as_view(), name="n8n-mark-reminder-sent"),
+    path(
+        "n8n/abandoned-carts/",
+        N8nAbandonedCartListView.as_view(),
+        name="n8n-abandoned-carts",
+    ),
+    path(
+        "n8n/mark-reminder-sent/",
+        N8nMarkCartReminderSentView.as_view(),
+        name="n8n-mark-reminder-sent",
+    ),
 
     # Admin coupon management
-    path("admin/coupons/", AdminCouponListCreateView.as_view(), name="admin-coupon-list-create"),
-    path("admin/coupons/<int:pk>/", AdminCouponDetailView.as_view(), name="admin-coupon-detail"),
+    path(
+        "admin/coupons/",
+        AdminCouponListCreateView.as_view(),
+        name="admin-coupon-list-create",
+    ),
+    path(
+        "admin/coupons/<int:pk>/",
+        AdminCouponDetailView.as_view(),
+        name="admin-coupon-detail",
+    ),
 
     # Customer coupon APIs
     path("coupons/validate/", CouponValidationView.as_view(), name="coupon-validation"),
     path("coupons/", AvailableCouponsView.as_view(), name="available-coupons"),
 
-    path("<int:pk>/tracking/",CustomerOrderTrackingView.as_view(),name="customer-order-tracking",),
+    # Customer order tracking
+    path(
+        "<int:pk>/tracking/",
+        CustomerOrderTrackingView.as_view(),
+        name="customer-order-tracking",
+    ),
 
-    path("admin/orders/export-excel/",AdminOrderExportExcelView.as_view(),name="admin-orders-export-excel",),
-
+    # Admin order export
+    path(
+        "admin/orders/export-excel/",
+        AdminOrderExportExcelView.as_view(),
+        name="admin-orders-export-excel",
+    ),
 ]

@@ -976,3 +976,190 @@
     font-size: 16px;
   }
 }
+
+/* =========================================
+   CUSTOMER ORDER CANCELLATION
+========================================= */
+
+.order-cancel-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 20px;
+  padding: 16px 18px;
+  border: 1px solid #f2dfd8;
+  border-radius: 12px;
+  background: #fffaf8;
+}
+
+.order-cancel-button {
+  min-width: 135px;
+  padding: 11px 18px;
+  border: 1px solid #e7a29a;
+  border-radius: 9px;
+  background: #fff;
+  color: #c0392b;
+  font-size: 12px;
+  font-weight: 800;
+  transition: all 0.2s ease;
+}
+
+.order-cancel-button:hover:not(:disabled) {
+  border-color: #c0392b;
+  background: #fff0ee;
+  color: #a5281d;
+  transform: translateY(-1px);
+}
+
+.order-cancel-button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.order-cancel-button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+  transform: none;
+}
+
+.order-cancel-actions p {
+  margin: 0;
+  color: #927b73;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+/* Mobile responsive cancellation */
+
+@media (max-width: 600px) {
+  .order-cancel-actions {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px;
+  }
+
+  .order-cancel-button {
+    width: 100%;
+  }
+
+  .order-cancel-actions p {
+    text-align: center;
+  }
+}
+
+/* =========================================
+   ORDER HISTORY FILTERS
+========================================= */
+
+.order-history-filters {
+  background: #ffffff;
+  border: 1px solid #ececec;
+  border-radius: 16px;
+  padding: 24px;
+  margin: 24px 0;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.04);
+}
+
+.order-filter-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 22px;
+}
+
+.order-filter-heading h2 {
+  margin: 5px 0;
+  font-size: 21px;
+  color: #222;
+}
+
+.order-filter-heading p {
+  margin: 0;
+  color: #777;
+  font-size: 13px;
+}
+
+.order-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.order-filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.order-filter-field label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #444;
+}
+
+.order-filter-field select,
+.order-filter-field input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid #dedede;
+  border-radius: 9px;
+  background: #fff;
+  color: #333;
+  font-size: 13px;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.order-filter-field select:focus,
+.order-filter-field input:focus {
+  border-color: #f36b21;
+  box-shadow: 0 0 0 3px rgba(243, 107, 33, 0.1);
+}
+
+.order-filter-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid #eee;
+  padding-top: 18px;
+  margin-top: 22px;
+}
+
+.order-filter-footer span {
+  color: #777;
+  font-size: 12px;
+}
+
+@media (max-width: 768px) {
+  .order-filter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 480px) {
+  .order-history-filters {
+    padding: 16px;
+  }
+
+  .order-filter-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .order-filter-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .order-filter-footer {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .order-filter-footer button {
+    width: 100%;
+  }
+}

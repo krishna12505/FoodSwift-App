@@ -1,4 +1,6 @@
+
 from django.contrib.auth import get_user_model
+from django.db.models import Avg, Count
 from rest_framework import serializers
 
 from .models import Restaurant
@@ -11,6 +13,44 @@ class RestaurantSerializer(serializers.ModelSerializer):
     Used for restaurant-owner and public restaurant APIs.
     Owners cannot modify admin-controlled verification fields.
     """
+
+    # Dining rating: sample data for demonstration.
+    dining_rating = serializers.SerializerMethodField()
+    dining_rating_count = serializers.SerializerMethodField()
+
+    # Delivery rating: calculated from actual order feedback.
+    delivery_rating = serializers.SerializerMethodField()
+    delivery_rating_count = serializers.SerializerMethodField()
+
+    def get_dining_rating(self, obj):
+        return 4.5
+
+    def get_dining_rating_count(self, obj):
+        return 128
+
+    def get_delivery_rating_summary(self, obj):
+        # Reuse the aggregate if both rating fields are requested.
+        if not hasattr(obj, "_delivery_rating_summary"):
+            obj._delivery_rating_summary = obj.orders.filter(
+                status="delivered"
+            ).aggregate(
+                average_rating=Avg("feedback__rating"),
+                rating_count=Count("feedback__id"),
+            )
+
+        return obj._delivery_rating_summary
+
+    def get_delivery_rating(self, obj):
+        average = self.get_delivery_rating_summary(
+            obj
+        )["average_rating"]
+
+        return round(float(average), 1) if average is not None else None
+
+    def get_delivery_rating_count(self, obj):
+        return self.get_delivery_rating_summary(
+            obj
+        )["rating_count"]
 
     class Meta:
         model = Restaurant
@@ -34,6 +74,12 @@ class RestaurantSerializer(serializers.ModelSerializer):
             "verified_at",
             "created_at",
             "updated_at",
+
+            # Restaurant ratings
+            "dining_rating",
+            "dining_rating_count",
+            "delivery_rating",
+            "delivery_rating_count",
         ]
 
         read_only_fields = [
@@ -45,6 +91,10 @@ class RestaurantSerializer(serializers.ModelSerializer):
             "verified_at",
             "created_at",
             "updated_at",
+            "dining_rating",
+            "dining_rating_count",
+            "delivery_rating",
+            "delivery_rating_count",
         ]
 
     def validate_name(self, value):

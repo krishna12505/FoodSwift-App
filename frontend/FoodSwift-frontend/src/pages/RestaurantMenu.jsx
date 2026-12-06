@@ -4,27 +4,48 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import "./RestaurantMenu.css";
 import API_BASE_URL from "../config/api";
 
+const PENDING_ACTION_KEY = "foodswiftPendingAction";
 
-
-function RestaurantMenu() {
+function RestaurantMenu({ openLogin }) {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
   const restaurantId = searchParams.get("restaurant");
   const selectedItemId = searchParams.get("item");
 
+  const [restaurant, setRestaurant] = useState(null);
+  const [restaurantLoading, setRestaurantLoading] = useState(true);
+
   const [menuItems, setMenuItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [vegOnly, setVegOnly] = useState(false);
-  const [foodRatings, setFoodRatings] = useState({});
-  const [selectedRatings, setSelectedRatings] = useState({});
-  const [reviewTexts, setReviewTexts] = useState({});
-  const [ratingMessages, setRatingMessages] = useState({});
-  const [submittingRatings, setSubmittingRatings] = useState({});
 
+  // Detect successful login while the menu page is open.
+  const [authVersion, setAuthVersion] = useState(0);
+
+  useEffect(() => {
+    function handleAuthChanged() {
+      setAuthVersion((previous) => previous + 1);
+    }
+
+    window.addEventListener(
+      "foodswift-auth-changed",
+      handleAuthChanged
+    );
+
+    return () => {
+      window.removeEventListener(
+        "foodswift-auth-changed",
+        handleAuthChanged
+      );
+    };
+  }, []);
+
+  // Restore saved cart for the currently selected restaurant.
   const [cart, setCart] = useState(() => {
     try {
       const saved = JSON.parse(
@@ -46,7 +67,50 @@ function RestaurantMenu() {
     return {};
   });
 
-  // Load menu items and ratings
+  // Load restaurant details and order rating.
+  useEffect(() => {
+    if (!restaurantId) {
+      setRestaurantLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+
+    async function fetchRestaurant() {
+      try {
+        setRestaurantLoading(true);
+
+        const response = await fetch(
+          `${API_BASE_URL}/restaurants/${encodeURIComponent(
+            restaurantId
+          )}/`,
+          { signal: controller.signal }
+        );
+
+        if (!response.ok) {
+          throw new Error("Unable to load restaurant details.");
+        }
+
+        const data = await response.json();
+        setRestaurant(data);
+      } catch (err) {
+        if (err.name !== "AbortError") {
+          console.error("Restaurant details error:", err);
+          setRestaurant(null);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setRestaurantLoading(false);
+        }
+      }
+    }
+
+    fetchRestaurant();
+
+    return () => controller.abort();
+  }, [restaurantId]);
+
+  // Load menu items.
   useEffect(() => {
     if (!restaurantId) {
       setError("Restaurant ID is missing.");
@@ -55,49 +119,6 @@ function RestaurantMenu() {
     }
 
     const controller = new AbortController();
-
-    async function fetchFoodRatings(items) {
-      const results = await Promise.all(
-        items.map(async (item) => {
-          try {
-            const response = await fetch(
-              `${API_BASE_URL}/reviews/food/${item.id}/`,
-              { signal: controller.signal }
-            );
-
-            if (!response.ok) {
-              return [
-                item.id,
-                { average_rating: 0, rating_count: 0 },
-              ];
-            }
-
-            const data = await response.json();
-
-            return [
-              item.id,
-              {
-                average_rating: Number(data.average_rating) || 0,
-                rating_count: Number(data.rating_count) || 0,
-              },
-            ];
-          } catch (err) {
-            if (err.name === "AbortError") {
-              throw err;
-            }
-
-            return [
-              item.id,
-              { average_rating: 0, rating_count: 0 },
-            ];
-          }
-        })
-      );
-
-      if (!controller.signal.aborted) {
-        setFoodRatings(Object.fromEntries(results));
-      }
-    }
 
     async function fetchMenu() {
       try {
@@ -126,8 +147,6 @@ function RestaurantMenu() {
         );
 
         setMenuItems(availableItems);
-
-        await fetchFoodRatings(availableItems);
       } catch (err) {
         if (err.name !== "AbortError") {
           setError(
@@ -146,7 +165,7 @@ function RestaurantMenu() {
     return () => controller.abort();
   }, [restaurantId]);
 
-  // Highlight and scroll to the chatbot-selected dish
+  // Highlight and scroll to chatbot-selected dish.
   useEffect(() => {
     if (loading || !selectedItemId || menuItems.length === 0) {
       return;
@@ -156,9 +175,7 @@ function RestaurantMenu() {
       (item) => String(item.id) === String(selectedItemId)
     );
 
-    if (!selectedItem) {
-      return;
-    }
+    if (!selectedItem) return;
 
     const timer = setTimeout(() => {
       const element = document.getElementById(
@@ -176,111 +193,210 @@ function RestaurantMenu() {
     return () => clearTimeout(timer);
   }, [loading, selectedItemId, menuItems]);
 
-  // Submit food rating and review
-  const submitFoodRating = async (foodItemId) => {
-    const rating = selectedRatings[foodItemId];
-    const review = reviewTexts[foodItemId] || "";
-
-    if (!rating) {
-      setRatingMessages((prev) => ({
-        ...prev,
-        [foodItemId]: "Please select a star rating.",
-      }));
+  // Restore a guest's pending Add to Cart action after login.
+  useEffect(() => {
+    if (loading || menuItems.length === 0 || !restaurantId) {
       return;
     }
 
-    const token = localStorage.getItem("accessToken");
-
-    if (!token) {
-      setRatingMessages((prev) => ({
-        ...prev,
-        [foodItemId]: "Please log in to submit a rating.",
-      }));
+    if (!localStorage.getItem("accessToken")) {
       return;
     }
 
-    setSubmittingRatings((prev) => ({
-      ...prev,
-      [foodItemId]: true,
-    }));
-
-    setRatingMessages((prev) => ({
-      ...prev,
-      [foodItemId]: "",
-    }));
+    let pendingAction;
 
     try {
-      const response = await fetch(
-        `${API_BASE_URL}/reviews/food/${foodItemId}/`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            rating: Number(rating),
-            review: review.trim(),
-          }),
-        }
+      pendingAction = JSON.parse(
+        sessionStorage.getItem(PENDING_ACTION_KEY) || "null"
+      );
+    } catch (err) {
+      console.error("Invalid pending cart action:", err);
+      sessionStorage.removeItem(PENDING_ACTION_KEY);
+      return;
+    }
+
+    if (
+      !pendingAction ||
+      pendingAction.type !== "add_to_cart" ||
+      String(pendingAction.restaurantId) !== String(restaurantId)
+    ) {
+      return;
+    }
+
+    const selectedItem = menuItems.find(
+      (item) => String(item.id) === String(pendingAction.itemId)
+    );
+
+    if (!selectedItem) {
+      console.warn("The selected food item is no longer available.");
+      sessionStorage.removeItem(PENDING_ACTION_KEY);
+      return;
+    }
+
+    const quantityToAdd = Math.max(
+      1,
+      Number(pendingAction.quantity) || 1
+    );
+
+    // Restore any existing cart belonging to this restaurant.
+    let existingCart = {};
+
+    try {
+      const savedCart = JSON.parse(
+        localStorage.getItem("foodswiftCart") || "null"
       );
 
-      const data = await response.json();
-
-      if (!response.ok) {
-        const details =
-          typeof data === "object" && data !== null
-            ? Object.values(data)
-                .flat()
-                .map((value) =>
-                  typeof value === "string" ? value : ""
-                )
-                .filter(Boolean)
-                .join(" ")
-            : "";
-
-        throw new Error(
-          details || "Unable to submit your rating."
+      if (String(savedCart?.restaurantId) === String(restaurantId)) {
+        existingCart = Object.fromEntries(
+          (savedCart.items || []).map((item) => [
+            item.id,
+            Number(item.quantity) || 0,
+          ])
         );
       }
+    } catch (err) {
+      console.error("Unable to restore existing cart:", err);
+    }
 
-      setRatingMessages((prev) => ({
-        ...prev,
-        [foodItemId]: "Rating submitted successfully!",
+    const updatedCart = { ...existingCart };
+
+    updatedCart[selectedItem.id] =
+      (Number(updatedCart[selectedItem.id]) || 0) + quantityToAdd;
+
+    const savedItems = menuItems
+      .filter((food) => Number(updatedCart[food.id]) > 0)
+      .map((food) => ({
+        id: food.id,
+        name: food.name,
+        price: Number(food.price || 0),
+        image: food.image || "",
+        quantity: Number(updatedCart[food.id]),
       }));
 
-      const ratingsResponse = await fetch(
-        `${API_BASE_URL}/reviews/food/${foodItemId}/`
-      );
+    const savedCart = {
+      restaurantId: String(restaurantId),
+      items: savedItems,
+    };
 
-      if (ratingsResponse.ok) {
-        const ratingsData = await ratingsResponse.json();
+    localStorage.setItem(
+      "foodswiftCart",
+      JSON.stringify(savedCart)
+    );
 
-        setFoodRatings((prev) => ({
-          ...prev,
-          [foodItemId]: {
-            average_rating:
-              Number(ratingsData.average_rating) || 0,
-            rating_count:
-              Number(ratingsData.rating_count) || 0,
-          },
-        }));
+    setCart(updatedCart);
+
+    // Remove the pending action to prevent duplicate additions.
+    sessionStorage.removeItem(PENDING_ACTION_KEY);
+
+    console.log(
+      `${selectedItem.name} added to cart after login.`
+    );
+  }, [loading, menuItems, restaurantId, authVersion]);
+
+  // Format restaurant business hours.
+  function formatTime(time) {
+    if (!time) return "";
+
+    const [hours, minutes] = time.split(":");
+    const date = new Date();
+
+    date.setHours(Number(hours), Number(minutes), 0, 0);
+
+    return date.toLocaleTimeString("en-IN", {
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    });
+  }
+
+  // Format rating counts.
+  function formatRatingCount(count) {
+    const value = Number(count);
+
+    if (!Number.isFinite(value) || value < 0) return null;
+
+    return value.toLocaleString("en-IN");
+  }
+
+  // Display actual customer order ratings only.
+  function getRatingDetails(rating, count) {
+    const ratingValue = Number(rating);
+    const ratingCount = Number(count);
+
+    if (
+      rating === null ||
+      rating === undefined ||
+      rating === "" ||
+      !Number.isFinite(ratingValue) ||
+      ratingValue <= 0 ||
+      !Number.isFinite(ratingCount) ||
+      ratingCount <= 0
+    ) {
+      return {
+        value: "—",
+        count: "No customer ratings yet",
+        available: false,
+      };
+    }
+
+    return {
+      value: ratingValue.toFixed(1),
+      count: `${formatRatingCount(ratingCount)} ${
+        ratingCount === 1 ? "Rating" : "Ratings"
+      }`,
+      available: true,
+    };
+  }
+
+  // Directions using restaurant address.
+  function handleDirections() {
+    if (!restaurant) return;
+
+    const address = [
+      restaurant.address,
+      restaurant.city,
+    ]
+      .filter(Boolean)
+      .join(", ");
+
+    if (!address) return;
+
+    const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+      address
+    )}`;
+
+    window.open(mapsUrl, "_blank", "noopener,noreferrer");
+  }
+
+  // Share restaurant.
+  async function handleShare() {
+    if (!restaurant) return;
+
+    const shareUrl = window.location.href;
+
+    const shareData = {
+      title: restaurant.name,
+      text: `Check out ${restaurant.name} on FoodSwift!`,
+      url: shareUrl,
+    };
+
+    try {
+      if (navigator.share) {
+        await navigator.share(shareData);
+      } else if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareUrl);
+        alert("Restaurant link copied successfully!");
+      } else {
+        window.prompt("Copy this restaurant link:", shareUrl);
       }
     } catch (err) {
-      setRatingMessages((prev) => ({
-        ...prev,
-        [foodItemId]:
-          err.message || "Unable to connect to the server.",
-      }));
-    } finally {
-      setSubmittingRatings((prev) => ({
-        ...prev,
-        [foodItemId]: false,
-      }));
+      if (err.name !== "AbortError") {
+        console.error("Share error:", err);
+      }
     }
-  };
+  }
 
-  // Food categories
+  // Food categories.
   const categories = useMemo(() => {
     const uniqueCategories = [
       ...new Set(
@@ -293,7 +409,7 @@ function RestaurantMenu() {
     return ["All", ...uniqueCategories];
   }, [menuItems]);
 
-  // Search and filter food items
+  // Search and filter food items.
   const filteredItems = useMemo(() => {
     const query = search.trim().toLowerCase();
 
@@ -305,7 +421,7 @@ function RestaurantMenu() {
       ]
         .filter(Boolean)
         .some((value) =>
-          value.toLowerCase().includes(query)
+          String(value).toLowerCase().includes(query)
         );
 
       const matchesCategory =
@@ -320,11 +436,34 @@ function RestaurantMenu() {
     });
   }, [menuItems, search, selectedCategory, vegOnly]);
 
-  // Cart quantity
+  // Cart quantity with guest login protection.
   function changeQuantity(item, amount) {
+    if (amount > 0 && !localStorage.getItem("accessToken")) {
+      const returnTo =
+        window.location.pathname + window.location.search;
+
+      sessionStorage.setItem(
+        PENDING_ACTION_KEY,
+        JSON.stringify({
+          type: "add_to_cart",
+          itemId: item.id,
+          quantity: amount,
+          restaurantId: String(restaurantId),
+          returnTo,
+        })
+      );
+
+      openLogin?.();
+      return;
+    }
+
     setCart((previous) => {
       const currentQuantity = Number(previous[item.id] || 0);
-      const nextQuantity = Math.max(0, currentQuantity + amount);
+
+      const nextQuantity = Math.max(
+        0,
+        currentQuantity + amount
+      );
 
       const updated = { ...previous };
 
@@ -362,6 +501,7 @@ function RestaurantMenu() {
     });
   }
 
+  // Calculate cart details.
   const cartItems = menuItems.filter(
     (item) => cart[item.id] > 0
   );
@@ -377,12 +517,27 @@ function RestaurantMenu() {
     0
   );
 
+  const restaurantAddress = [
+    restaurant?.address,
+    restaurant?.city,
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+  const openingTime = formatTime(restaurant?.opening_time);
+  const closingTime = formatTime(restaurant?.closing_time);
+
+  // Only actual OrderFeedback rating from backend.
+  const orderRating = getRatingDetails(
+    restaurant?.delivery_rating,
+    restaurant?.delivery_rating_count
+  );
+
   return (
     <main className="restaurant-menu-page">
 
-      {/* Page Header */}
+      {/* Back Navigation */}
       <header className="menu-page-header">
-
         <button
           type="button"
           className="menu-back-button"
@@ -390,9 +545,137 @@ function RestaurantMenu() {
         >
           ← Back to restaurants
         </button>
+      </header>
 
-        <div className="menu-heading-content">
-          <p className="menu-eyebrow">
+      {/* Restaurant Hero Section */}
+      {restaurantLoading ? (
+        <section className="restaurant-hero-loading">
+          <span className="menu-loader" />
+          <p>Loading restaurant details...</p>
+        </section>
+      ) : restaurant ? (
+        <section className="restaurant-hero">
+          <div className="restaurant-hero-content">
+
+            <p className="restaurant-hero-eyebrow">
+              FOODSWIFT · RESTAURANT
+            </p>
+
+            {/* Restaurant Name and Order Rating */}
+            <div className="restaurant-title-rating-row">
+              <h1 className="restaurant-hero-title">
+                {restaurant.name}
+              </h1>
+
+              <div className="restaurant-rating-summary">
+                <div className="restaurant-rating-summary-item">
+                  <div className="restaurant-rating-score">
+                    {orderRating.value}
+                    {orderRating.available && <span>★</span>}
+                  </div>
+
+                  <div className="restaurant-rating-summary-details">
+                    <strong>Order Rating</strong>
+                    <small>{orderRating.count}</small>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Restaurant Image */}
+            {restaurant.image && (
+              <div className="restaurant-hero-photo-container">
+                <img
+                  src={restaurant.image}
+                  alt={`${restaurant.name} restaurant`}
+                  className="restaurant-hero-photo"
+                  onError={(event) => {
+                    event.currentTarget.parentElement.style.display =
+                      "none";
+                  }}
+                />
+              </div>
+            )}
+
+            {restaurant.cuisine && (
+              <p className="restaurant-hero-cuisine">
+                {restaurant.cuisine}
+              </p>
+            )}
+
+            {restaurantAddress && (
+              <p className="restaurant-hero-address">
+                <span aria-hidden="true">📍</span>
+                {restaurantAddress}
+              </p>
+            )}
+
+            {restaurant.description && (
+              <p className="restaurant-hero-description">
+                {restaurant.description}
+              </p>
+            )}
+
+            {/* Restaurant Availability */}
+            <div className="restaurant-hero-meta">
+              <span
+                className={`restaurant-status ${
+                  restaurant.is_open ? "open" : "closed"
+                }`}
+              >
+                <span className="restaurant-status-dot" />
+                {restaurant.is_open
+                  ? "Open now"
+                  : "Currently closed"}
+              </span>
+
+              {(openingTime || closingTime) && (
+                <span className="restaurant-hours">
+                  {openingTime && closingTime
+                    ? `${openingTime} – ${closingTime}`
+                    : openingTime
+                    ? `Opens at ${openingTime}`
+                    : `Closes at ${closingTime}`}
+                </span>
+              )}
+            </div>
+
+            {/* Restaurant Action Buttons */}
+            <div className="restaurant-hero-actions">
+              <button
+                type="button"
+                className="restaurant-action-button"
+                onClick={handleDirections}
+                disabled={!restaurantAddress}
+              >
+                <span aria-hidden="true">↗</span>
+                Directions
+              </button>
+
+              <button
+                type="button"
+                className="restaurant-action-button"
+                onClick={handleShare}
+              >
+                <span aria-hidden="true">↗</span>
+                Share
+              </button>
+
+              {restaurant.phone && (
+                <a
+                  href={`tel:${restaurant.phone}`}
+                  className="restaurant-action-button"
+                >
+                  <span aria-hidden="true">☎</span>
+                  Call
+                </a>
+              )}
+            </div>
+          </div>
+        </section>
+      ) : (
+        <section className="restaurant-hero-fallback">
+          <p className="restaurant-hero-eyebrow">
             FOODSWIFT · GOOD FOOD, DELIVERED
           </p>
 
@@ -401,13 +684,27 @@ function RestaurantMenu() {
           <p>
             Fresh flavours, delicious choices, all in one place.
           </p>
-        </div>
+        </section>
+      )}
 
-      </header>
+      {/* Explore Menu Heading */}
+      <section className="menu-explore-heading">
+        <div>
+          <p className="menu-eyebrow">
+            MADE FRESH FOR YOU
+          </p>
+
+          <h2>Explore the menu</h2>
+
+          <p>
+            Discover delicious dishes from{" "}
+            {restaurant?.name || "this restaurant"}.
+          </p>
+        </div>
+      </section>
 
       {/* Search and Filters */}
       <section className="menu-toolbar">
-
         <div className="menu-search-box">
           <span aria-hidden="true">⌕</span>
 
@@ -421,7 +718,6 @@ function RestaurantMenu() {
         </div>
 
         <label className="veg-filter">
-
           <input
             type="checkbox"
             checked={vegOnly}
@@ -432,21 +728,16 @@ function RestaurantMenu() {
 
           <span className="veg-filter-dot">●</span>
           Vegetarian only
-
         </label>
-
       </section>
 
       {/* Categories */}
       {!loading && !error && menuItems.length > 0 && (
-
         <nav
           className="menu-category-list"
           aria-label="Food categories"
         >
-
           {categories.map((category) => (
-
             <button
               type="button"
               key={category}
@@ -457,18 +748,14 @@ function RestaurantMenu() {
             >
               {category}
             </button>
-
           ))}
-
         </nav>
-
       )}
 
       {/* Results Heading */}
       <section className="menu-results-heading">
-
         <div>
-          <h2>Explore the menu</h2>
+          <h2>Our delicious dishes</h2>
 
           <p>
             {loading
@@ -478,43 +765,35 @@ function RestaurantMenu() {
                 } available`}
           </p>
         </div>
-
       </section>
 
       {/* Loading */}
       {loading && (
-
         <div className="menu-status">
           <span className="menu-loader" />
           <p>Loading your menu...</p>
         </div>
-
       )}
 
       {/* Error */}
       {!loading && error && (
-
         <div className="menu-empty-state">
-
           <h2>We couldn't load the menu</h2>
           <p>{error}</p>
 
           <button
+            type="button"
             className="menu-primary-button"
             onClick={() => window.location.reload()}
           >
             Try again
           </button>
-
         </div>
-
       )}
 
       {/* Empty Menu */}
       {!loading && !error && menuItems.length === 0 && (
-
         <div className="menu-empty-state">
-
           <span className="menu-empty-icon">🍽</span>
 
           <h2>The menu is getting ready</h2>
@@ -522,9 +801,7 @@ function RestaurantMenu() {
           <p>
             This restaurant has no available food items right now.
           </p>
-
         </div>
-
       )}
 
       {/* No Search Results */}
@@ -532,9 +809,7 @@ function RestaurantMenu() {
         !error &&
         menuItems.length > 0 &&
         filteredItems.length === 0 && (
-
           <div className="menu-empty-state">
-
             <h2>No matching dishes</h2>
 
             <p>
@@ -542,6 +817,7 @@ function RestaurantMenu() {
             </p>
 
             <button
+              type="button"
               className="menu-primary-button"
               onClick={() => {
                 setSearch("");
@@ -551,18 +827,13 @@ function RestaurantMenu() {
             >
               Clear filters
             </button>
-
           </div>
-
         )}
 
       {/* Food Menu */}
       {!loading && !error && filteredItems.length > 0 && (
-
         <section className="food-menu-grid">
-
           {filteredItems.map((item) => {
-
             const quantity = cart[item.id] || 0;
 
             const isVeg =
@@ -572,7 +843,6 @@ function RestaurantMenu() {
               String(item.id) === String(selectedItemId);
 
             return (
-
               <article
                 id={`food-menu-item-${item.id}`}
                 className={`food-menu-card ${
@@ -582,12 +852,9 @@ function RestaurantMenu() {
                 }`}
                 key={item.id}
               >
-
                 {/* Food Image */}
                 <div className="food-menu-image">
-
                   {item.image ? (
-
                     <img
                       src={item.image}
                       alt={item.name}
@@ -600,7 +867,6 @@ function RestaurantMenu() {
                         );
                       }}
                     />
-
                   ) : null}
 
                   <span className="food-image-placeholder">
@@ -615,12 +881,10 @@ function RestaurantMenu() {
                     <span>●</span>{" "}
                     {isVeg ? "VEG" : "NON-VEG"}
                   </span>
-
                 </div>
 
                 {/* Food Details */}
                 <div className="food-menu-details">
-
                   <p className="food-category">
                     {item.category || "Chef's special"}
                   </p>
@@ -633,96 +897,6 @@ function RestaurantMenu() {
                     </p>
                   )}
 
-                  {/* Food Rating */}
-                  <div className="food-rating">
-
-                    <span className="food-rating-stars">
-                      ★★★★★
-                    </span>
-
-                    <strong>
-                      {(
-                        foodRatings[item.id]?.average_rating ?? 0
-                      ).toFixed(1)}
-                    </strong>
-
-                    <span>
-                      ({foodRatings[item.id]?.rating_count ?? 0} ratings)
-                    </span>
-
-                  </div>
-
-                  {/* Review Form */}
-                  <div className="food-review-form">
-
-                    <p className="review-label">
-                      Rate this food
-                    </p>
-
-                    <div className="review-star-selector">
-
-                      {[1, 2, 3, 4, 5].map((star) => (
-
-                        <button
-                          key={star}
-                          type="button"
-                          className={
-                            star <= (selectedRatings[item.id] || 0)
-                              ? "review-star active"
-                              : "review-star"
-                          }
-                          onClick={() =>
-                            setSelectedRatings((prev) => ({
-                              ...prev,
-                              [item.id]: star,
-                            }))
-                          }
-                          aria-label={`Rate ${star} out of 5`}
-                        >
-                          ★
-                        </button>
-
-                      ))}
-
-                    </div>
-
-                    <textarea
-                      className="food-review-input"
-                      placeholder="Write your review (optional)"
-                      value={reviewTexts[item.id] || ""}
-                      onChange={(event) =>
-                        setReviewTexts((prev) => ({
-                          ...prev,
-                          [item.id]: event.target.value,
-                        }))
-                      }
-                      rows={2}
-                    />
-
-                    <button
-                      type="button"
-                      className="submit-food-review"
-                      disabled={!!submittingRatings[item.id]}
-                      onClick={() =>
-                        submitFoodRating(item.id)
-                      }
-                    >
-                      {submittingRatings[item.id]
-                        ? "Submitting..."
-                        : "Submit Rating"}
-                    </button>
-
-                    {ratingMessages[item.id] && (
-
-                      <p className="rating-message" role="status">
-                        {ratingMessages[item.id]}
-                      </p>
-
-                    )}
-
-                  </div>
-
-                  {/* Description */}
                   <p className="food-description">
                     {item.description ||
                       "Deliciously prepared with care and quality ingredients."}
@@ -730,13 +904,11 @@ function RestaurantMenu() {
 
                   {/* Price and Cart */}
                   <div className="food-menu-footer">
-
                     <strong>
                       ₹{Number(item.price || 0).toFixed(2)}
                     </strong>
 
                     {quantity === 0 ? (
-
                       <button
                         type="button"
                         className="menu-add-button"
@@ -745,11 +917,8 @@ function RestaurantMenu() {
                       >
                         + Add
                       </button>
-
                     ) : (
-
                       <div className="menu-quantity-control">
-
                         <button
                           type="button"
                           onClick={() => changeQuantity(item, -1)}
@@ -767,31 +936,20 @@ function RestaurantMenu() {
                         >
                           +
                         </button>
-
                       </div>
-
                     )}
-
                   </div>
-
                 </div>
-
               </article>
-
             );
           })}
-
         </section>
-
       )}
 
       {/* Cart Bar */}
       {cartCount > 0 && (
-
         <aside className="menu-cart-bar">
-
           <div className="menu-cart-info">
-
             <span className="menu-cart-count">
               {cartCount}
             </span>
@@ -803,7 +961,6 @@ function RestaurantMenu() {
 
               <p>Subtotal · ₹{subtotal.toFixed(2)}</p>
             </div>
-
           </div>
 
           <button
@@ -813,9 +970,7 @@ function RestaurantMenu() {
           >
             View cart →
           </button>
-
         </aside>
-
       )}
 
     </main>

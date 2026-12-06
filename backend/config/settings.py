@@ -32,15 +32,28 @@ SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")
 if not SECRET_KEY:
     raise ValueError("DJANGO_SECRET_KEY is missing")
 
-DEBUG = os.getenv("DJANGO_DEBUG", "True").lower() == "true"# Production HTTPS Security (Render)
+DEBUG = os.getenv("DJANGO_DEBUG", "True").strip().lower() == "true"
+
+# =========================================
+# PRODUCTION HTTPS SECURITY (RENDER)
+# =========================================
 
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
-SESSION_COOKIE_SECURE = not DEBUG
+if not DEBUG:
+    SECURE_SSL_REDIRECT = True
 
-CSRF_COOKIE_SECURE = not DEBUG
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
 
-SECURE_SSL_REDIRECT = not DEBUG
+    # Enable HSTS because the Render service is served over HTTPS.
+    SECURE_HSTS_SECONDS = 31536000
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = False
+    SECURE_HSTS_PRELOAD = False
+else:
+    SECURE_SSL_REDIRECT = False
+    SESSION_COOKIE_SECURE = False
+    CSRF_COOKIE_SECURE = False
 
 
 ALLOWED_HOSTS = [
@@ -71,6 +84,7 @@ INSTALLED_APPS = [
     "apps.reviews.apps.ReviewsConfig",
     "apps.orders",
     "apps.chatbot.apps.ChatbotConfig",
+    'apps.support.apps.SupportConfig',
 
 
 ]
@@ -178,6 +192,8 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/5.2/howto/static-files/
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"
 
 STORAGES = {
     "default": {

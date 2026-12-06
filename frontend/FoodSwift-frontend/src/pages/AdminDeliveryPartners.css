@@ -1,0 +1,265 @@
+
+.admin-delivery-partners {
+  width: 100%;
+  padding: 10px 0;
+  color: #252525;
+}
+
+.delivery-partners-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 25px;
+}
+
+.delivery-partners-header h2 {
+  margin: 0 0 8px;
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.delivery-partners-header p {
+  margin: 0;
+  color: #777;
+  font-size: 14px;
+}
+
+.delivery-refresh-btn {
+  padding: 10px 20px;
+  border: none;
+  border-radius: 7px;
+  background: #fc8019;
+  color: white;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.delivery-refresh-btn:hover {
+  background: #e96d08;
+}
+
+.delivery-refresh-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.delivery-partner-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 25px;
+}
+
+.delivery-stat-card {
+  padding: 20px;
+  background: #fff;
+  border: 1px solid #eee;
+  border-radius: 10px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.delivery-stat-card span {
+  color: #777;
+  font-size: 14px;
+}
+
+.delivery-stat-card strong {
+  font-size: 28px;
+  font-weight: 700;
+}
+
+.delivery-stat-card.pending strong {
+  color: #d97706;
+}
+
+.delivery-stat-card.approved strong {
+  color: #16834a;
+}
+
+.delivery-stat-card.rejected strong {
+  color: #dc2626;
+}
+
+.delivery-partner-filters {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.delivery-partner-filters input,
+.delivery-partner-filters select {
+  padding: 12px 14px;
+  border: 1px solid #ddd;
+  border-radius: 7px;
+  background: #fff;
+  font-size: 14px;
+  outline: none;
+}
+
+.delivery-partner-filters input {
+  flex: 1;
+  min-width: 180px;
+}
+
+.delivery-partner-filters select {
+  min-width: 170px;
+}
+
+.delivery-partner-filters input:focus,
+.delivery-partner-filters select:focus {
+  border-color: #fc8019;
+}
+
+.delivery-partner-table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+  background: #fff;
+  border: 1px solid #eee;
+  border-radius: 10px;
+}
+
+.delivery-partner-table {
+  width: 100%;
+  min-width: 1050px;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.delivery-partner-table th {
+  padding: 15px 12px;
+  background: #fff7f0;
+  color: #444;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.delivery-partner-table td {
+  padding: 15px 12px;
+  border-top: 1px solid #eee;
+  font-size: 13px;
+  vertical-align: middle;
+}
+
+.delivery-partner-table tbody tr:hover {
+  background: #fffaf6;
+}
+
+.delivery-account-status,
+.delivery-approval-status {
+  display: inline-block;
+  padding: 5px 10px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: capitalize;
+  white-space: nowrap;
+}
+
+.delivery-account-status.active {
+  background: #e7f7ed;
+  color: #16834a;
+}
+
+.delivery-account-status.inactive {
+  background: #fce8e8;
+  color: #c62828;
+}
+
+.delivery-approval-status.pending {
+  background: #fff4db;
+  color: #a16207;
+}
+
+.delivery-approval-status.approved {
+  background: #e7f7ed;
+  color: #16834a;
+}
+
+.delivery-approval-status.rejected {
+  background: #fce8e8;
+  color: #c62828;
+}
+
+.delivery-partner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  min-width: 180px;
+}
+
+.delivery-partner-actions button {
+  padding: 7px 10px;
+  border: none;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.delivery-approve-btn {
+  background: #16834a;
+  color: #fff;
+}
+
+.delivery-reject-btn {
+  background: #dc2626;
+  color: #fff;
+}
+
+.delivery-pending-btn {
+  background: #fff0df;
+  color: #c45b08;
+}
+
+.delivery-partner-actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.delivery-partner-message {
+  padding: 35px 15px;
+  text-align: center;
+  color: #777;
+  background: #fff;
+  border: 1px solid #eee;
+  border-radius: 10px;
+}
+
+.delivery-partner-error {
+  padding: 12px 15px;
+  margin-bottom: 18px;
+  border-radius: 7px;
+  background: #fff0f0;
+  color: #c62828;
+  font-size: 14px;
+}
+
+@media (max-width: 768px) {
+  .delivery-partners-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .delivery-partner-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .delivery-partner-filters {
+    flex-direction: column;
+  }
+
+  .delivery-partner-filters select {
+    width: 100%;
+  }
+}
+
+@media (max-width: 420px) {
+  .delivery-partner-stats {
+    grid-template-columns: 1fr;
+  }
+}

@@ -4,125 +4,142 @@ import { Navigate } from "react-router-dom";
 import API_BASE_URL from "../config/api";
 
 const API_URL = API_BASE_URL;
-export default function ProtectedRoute({ children, allowedRole }) {
-  const [checking, setChecking] = useState(true);
-  const [authorized, setAuthorized] = useState(false);
 
-  useEffect(() => {
-    let active = true;
+export default function ProtectedRoute({
+    children,
+    allowedRole,
+    allowedRoles,
+}) {
+    const [checking, setChecking] = useState(true);
+    const [authorized, setAuthorized] = useState(false);
 
-    async function checkAccess() {
-      try {
-        const token = localStorage.getItem("accessToken");
-        const refreshToken = localStorage.getItem("refreshToken");
-        const savedUser = localStorage.getItem("user");
+    useEffect(() => {
+        let active = true;
 
-        if (!token || !savedUser) {
-          console.warn("ProtectedRoute: login required.");
-          if (active) setChecking(false);
-          return;
-        }
+        async function checkAccess() {
+            try {
+                const token = localStorage.getItem("accessToken");
+                const refreshToken = localStorage.getItem("refreshToken");
+                const savedUser = localStorage.getItem("user");
 
-        const user = JSON.parse(savedUser);
-        let accessToken = token;
-
-        // Verify admin access using Django permissions.
-        if (allowedRole === "admin") {
-          let response = await fetch(
-            `${API_URL}/account/admin/dashboard-stats/`,
-            {
-              headers: {
-                Authorization: `Bearer ${accessToken}`,
-              },
-            }
-          );
-
-          // If the access token expired, try refreshing it once.
-          if (response.status === 401 && refreshToken) {
-            const refreshResponse = await fetch(
-              `${API_URL}/account/token/refresh/`,
-              {
-                method: "POST",
-                headers: {
-                  "Content-Type": "application/json",
-                },
-                body: JSON.stringify({ refresh: refreshToken }),
-              }
-            );
-
-            if (refreshResponse.ok) {
-              const data = await refreshResponse.json();
-              accessToken = data.access;
-
-              localStorage.setItem("accessToken", accessToken);
-
-              if (data.refresh) {
-                localStorage.setItem("refreshToken", data.refresh);
-              }
-
-              response = await fetch(
-                `${API_URL}/account/admin/dashboard-stats/`,
-                {
-                  headers: {
-                    Authorization: `Bearer ${accessToken}`,
-                  },
+                if (!token || !savedUser) {
+                    if (active) setChecking(false);
+                    return;
                 }
-              );
-            } else {
-              console.error(
-                "Token refresh failed:",
-                refreshResponse.status
-              );
+
+                const user = JSON.parse(savedUser);
+                const userRole = user?.role;
+
+                const permittedRoles = allowedRoles ||
+                    (allowedRole ? [allowedRole] : []);
+
+                if (!permittedRoles.includes(userRole)) {
+                    if (active) {
+                        setAuthorized(false);
+                        setChecking(false);
+                    }
+                    return;
+                }
+
+                let accessToken = token;
+
+                // Verify admin permissions through the backend.
+                if (userRole === "admin") {
+                    let response = await fetch(
+                        `${API_URL}/account/admin/dashboard-stats/`,
+                        {
+                            headers: {
+                                Authorization: `Bearer ${accessToken}`,
+                            },
+                        }
+                    );
+
+                    // Refresh expired access token once.
+                    if (response.status === 401 && refreshToken) {
+                        const refreshResponse = await fetch(
+                            `${API_URL}/account/token/refresh/`,
+                            {
+                                method: "POST",
+                                headers: {
+                                    "Content-Type": "application/json",
+                                },
+                                body: JSON.stringify({
+                                    refresh: refreshToken,
+                                }),
+                            }
+                        );
+
+                        if (refreshResponse.ok) {
+                            const data = await refreshResponse.json();
+
+                            accessToken = data.access;
+
+                            localStorage.setItem(
+                                "accessToken",
+                                accessToken
+                            );
+
+                            if (data.refresh) {
+                                localStorage.setItem(
+                                    "refreshToken",
+                                    data.refresh
+                                );
+                            }
+
+                            response = await fetch(
+                                `${API_URL}/account/admin/dashboard-stats/`,
+                                {
+                                    headers: {
+                                        Authorization: `Bearer ${accessToken}`,
+                                    },
+                                }
+                            );
+                        }
+                    }
+
+                    if (active) {
+                        setAuthorized(response.ok);
+                        setChecking(false);
+                    }
+
+                    return;
+                }
+
+                // Support roles are checked against their stored role here.
+                // Their API requests must still be authorized by Django.
+                if (active) {
+                    setAuthorized(true);
+                    setChecking(false);
+                }
+
+            } catch (error) {
+                console.error("ProtectedRoute error:", error);
+
+                if (active) {
+                    setAuthorized(false);
+                    setChecking(false);
+                }
             }
-          }
-
-          console.log("Admin API status:", response.status);
-
-          if (!response.ok) {
-            console.error(
-              "Admin access denied:",
-              await response.text()
-            );
-          }
-
-          if (active) {
-            setAuthorized(response.ok);
-            setChecking(false);
-          }
-
-          return;
         }
 
-        // Other dashboards use the stored application role.
-        if (active) {
-          setAuthorized(user.role === allowedRole);
-          setChecking(false);
-        }
-      } catch (error) {
-        console.error("ProtectedRoute error:", error);
+        checkAccess();
 
-        if (active) {
-          setAuthorized(false);
-          setChecking(false);
-        }
-      }
+        return () => {
+            active = false;
+        };
+    }, [allowedRole, allowedRoles]);
+
+    if (checking) {
+        return (
+            <div className="protected-route-loading">
+                Checking access...
+            </div>
+        );
     }
 
-    checkAccess();
+    if (!authorized) {
+        return <Navigate to="/" replace />;
+    }
 
-    return () => {
-      active = false;
-    };
-  }, [allowedRole]);
-
-  if (checking) {
-    return <div className="protected-route-loading">Checking access...</div>;
-  }
-
-  if (!authorized) {
-    return <Navigate to="/" replace />;
-  }
-
-  return children;
+    return children;
 }
-    

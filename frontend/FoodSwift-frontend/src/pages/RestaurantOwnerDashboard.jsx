@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import "./RestaurantOwnerDashboard.css";
 import API_BASE_URL from "../config/api";
@@ -191,7 +191,7 @@ export default function RestaurantOwnerDashboard() {
     }
 
     try {
-      
+
       const restaurantData = await fetchAPI("/restaurants/my-restaurants/",token);
       const restaurantList = getList(restaurantData);
 
@@ -1724,7 +1724,7 @@ function OrdersTab({ orders, onRefresh }) {
   const [updatingOrderId, setUpdatingOrderId] = useState(null);
   const [actionError, setActionError] = useState("");
   const [actionMessage, setActionMessage] = useState("");
-
+  const [expandedOrders, setExpandedOrders] = useState({});
   const [deliveryPartners, setDeliveryPartners] = useState([]);
   const [selectedPartners, setSelectedPartners] = useState({});
   const [loadingPartners, setLoadingPartners] = useState(false);
@@ -1747,6 +1747,13 @@ function OrdersTab({ orders, onRefresh }) {
       { status: "ready", label: "Mark Ready", primary: true },
     ],
   };
+
+  function toggleOrderItems(orderId) {
+    setExpandedOrders((previous) => ({
+      ...previous,
+      [orderId]: !previous[orderId],
+    }));
+  }
 
   const loadDeliveryPartners = useCallback(async () => {
     const token = localStorage.getItem("accessToken");
@@ -1808,7 +1815,7 @@ function OrdersTab({ orders, onRefresh }) {
 
       setActionMessage(
         `Order #${getOrderId(order)} updated to "${formatStatus(
-          updatedOrder.status
+          updatedOrder?.status || newStatus
         )}".`
       );
 
@@ -1914,6 +1921,20 @@ function OrdersTab({ orders, onRefresh }) {
     return matchesSearch && matchesStatus;
   });
 
+  const itemHeaderStyle = {
+    padding: "12px",
+    textAlign: "left",
+    borderBottom: "1px solid #eee",
+    background: "#fff3e8",
+    fontSize: "13px",
+  };
+
+  const itemCellStyle = {
+    padding: "12px",
+    borderBottom: "1px solid #eee",
+    fontSize: "13px",
+  };
+
   return (
     <section className="owner-panel">
       <div className="owner-panel-heading">
@@ -1928,9 +1949,11 @@ function OrdersTab({ orders, onRefresh }) {
         <button
           type="button"
           className="owner-refresh-button"
-          onClick={() => {
-            onRefresh();
-            loadDeliveryPartners();
+          onClick={async () => {
+            await Promise.all([
+              onRefresh(),
+              loadDeliveryPartners(),
+            ]);
           }}
           disabled={updatingOrderId !== null || assigningOrderId !== null}
         >
@@ -2015,6 +2038,7 @@ function OrdersTab({ orders, onRefresh }) {
                 <th>Order ID</th>
                 <th>Customer</th>
                 <th>Order Date</th>
+                <th>Food Items</th>
                 <th>Amount</th>
                 <th>Status</th>
                 <th>Order Actions</th>
@@ -2026,7 +2050,10 @@ function OrdersTab({ orders, onRefresh }) {
               {filteredOrders.map((order) => {
                 const status = String(order.status || "").toLowerCase();
                 const actions = RESTAURANT_ACTIONS[status] || [];
+
                 const isUpdating = updatingOrderId === order.id;
+                const orderItems = Array.isArray(order.items) ? order.items : [];
+                const isExpanded = Boolean(expandedOrders[order.id]);
 
                 const serverPartnerId = getAssignedPartnerId(order);
                 const localPartner = locallyAssignedPartners[order.id];
@@ -2052,164 +2079,288 @@ function OrdersTab({ orders, onRefresh }) {
                 ].includes(status);
 
                 return (
-                  <tr key={order.id}>
-                    <td>#{getOrderId(order)}</td>
+                  <Fragment key={order.id}>
+                    <tr>
+                      <td>#{getOrderId(order)}</td>
 
-                    <td>{getCustomerName(order)}</td>
+                      <td>{getCustomerName(order)}</td>
 
-                    <td>
-                      {formatDate(order.created_at || order.order_date)}
-                    </td>
+                      <td>
+                        {formatDate(order.created_at || order.order_date)}
+                      </td>
 
-                    <td>{formatCurrency(getOrderTotal(order))}</td>
-
-                    <td>
-                      <StatusBadge status={order.status} />
-                    </td>
-
-                    <td>
-                      {actions.length > 0 ? (
-                        <div
-                          style={{
-                            display: "flex",
-                            flexWrap: "wrap",
-                            gap: "8px",
-                            minWidth: "150px",
-                          }}
+                      <td>
+                        <button
+                          type="button"
+                          className="owner-secondary"
+                          onClick={() => toggleOrderItems(order.id)}
+                          aria-expanded={isExpanded}
+                          aria-controls={`order-items-${order.id}`}
                         >
-                          {actions.map((action) => (
-                            <button
-                              key={action.status}
-                              type="button"
-                              className={
-                                action.primary
-                                  ? "owner-primary"
-                                  : "owner-secondary"
-                              }
-                              disabled={
-                                updatingOrderId !== null ||
-                                assigningOrderId !== null
-                              }
-                              onClick={() =>
-                                updateOrderStatus(order, action.status)
-                              }
-                              style={
-                                action.status === "cancelled"
-                                  ? { color: "#c62828" }
-                                  : undefined
-                              }
-                            >
-                              {isUpdating ? "Updating..." : action.label}
-                            </button>
-                          ))}
-                        </div>
-                      ) : (
-                        <span className="owner-muted">
-                          {status === "ready"
-                            ? "Ready for delivery"
-                            : status === "out_for_delivery" ||
-                                status === "picked_up"
-                              ? "With delivery"
-                              : status === "delivered"
-                                ? "Completed"
-                                : status === "cancelled"
-                                  ? "Cancelled"
-                                  : "No actions available"}
-                        </span>
-                      )}
-                    </td>
+                          {isExpanded
+                            ? "Hide Items ▲"
+                            : `View Items (${orderItems.length}) ▼`}
+                        </button>
+                      </td>
 
-                    <td>
-                      {assignedPartnerId !== null ? (
-                        <div style={{ minWidth: "160px" }}>
-                          <strong>
-                            {assignedPartner?.name ||
-                              `Partner #${assignedPartnerId}`}
-                          </strong>
-                          {assignedPartner?.email && (
-                            <p
-                              className="owner-muted"
-                              style={{ margin: "4px 0 0", fontSize: "12px" }}
-                            >
-                              {assignedPartner.email}
-                            </p>
-                          )}
-                          <p
+                      <td>{formatCurrency(getOrderTotal(order))}</td>
+
+                      <td>
+                        <StatusBadge status={order.status} />
+                      </td>
+
+                      <td>
+                        {actions.length > 0 ? (
+                          <div
                             style={{
-                              margin: "5px 0 0",
-                              color: "#236b35",
-                              fontSize: "12px",
+                              display: "flex",
+                              flexWrap: "wrap",
+                              gap: "8px",
+                              minWidth: "150px",
                             }}
                           >
-                            Assigned
-                          </p>
-                        </div>
-                      ) : !canAssign ? (
-                        <span className="owner-muted">
-                          {status === "placed"
-                            ? "Confirm order first"
-                            : "Not available for assignment"}
-                        </span>
-                      ) : (
-                        <div
-                          style={{
-                            display: "flex",
-                            flexDirection: "column",
-                            gap: "8px",
-                            minWidth: "190px",
-                          }}
-                        >
-                          <select
-                            aria-label={`Delivery partner for order ${order.id}`}
-                            value={selectedPartners[order.id] || ""}
-                            onChange={(event) => {
-                              setSelectedPartners((previous) => ({
-                                ...previous,
-                                [order.id]: event.target.value,
-                              }));
-                              setActionError("");
-                              setActionMessage("");
-                            }}
-                            disabled={
-                              loadingPartners ||
-                              assigningOrderId !== null ||
-                              updatingOrderId !== null ||
-                              deliveryPartners.length === 0
-                            }
-                          >
-                            <option value="">
-                              Select delivery partner
-                            </option>
-
-                            {deliveryPartners.map((partner) => (
-                              <option
-                                key={partner.id}
-                                value={partner.id}
+                            {actions.map((action) => (
+                              <button
+                                key={action.status}
+                                type="button"
+                                className={
+                                  action.primary
+                                    ? "owner-primary"
+                                    : "owner-secondary"
+                                }
+                                disabled={
+                                  updatingOrderId !== null ||
+                                  assigningOrderId !== null
+                                }
+                                onClick={() =>
+                                  updateOrderStatus(order, action.status)
+                                }
+                                style={
+                                  action.status === "cancelled"
+                                    ? { color: "#c62828" }
+                                    : undefined
+                                }
                               >
-                                {partner.name} ({partner.email})
-                              </option>
+                                {isUpdating ? "Updating..." : action.label}
+                              </button>
                             ))}
-                          </select>
+                          </div>
+                        ) : (
+                          <span className="owner-muted">
+                            {status === "ready"
+                              ? "Ready for delivery"
+                              : status === "out_for_delivery" ||
+                                  status === "picked_up"
+                                ? "With delivery"
+                                : status === "delivered"
+                                  ? "Completed"
+                                  : status === "cancelled"
+                                    ? "Cancelled"
+                                    : "No actions available"}
+                          </span>
+                        )}
+                      </td>
 
-                          <button
-                            type="button"
-                            className="owner-primary"
-                            disabled={
-                              !selectedPartners[order.id] ||
-                              loadingPartners ||
-                              assigningOrderId !== null ||
-                              updatingOrderId !== null
-                            }
-                            onClick={() => assignDeliveryPartner(order)}
+                      <td>
+                        {assignedPartnerId !== null ? (
+                          <div style={{ minWidth: "160px" }}>
+                            <strong>
+                              {assignedPartner?.name ||
+                                `Partner #${assignedPartnerId}`}
+                            </strong>
+                            {assignedPartner?.email && (
+                              <p
+                                className="owner-muted"
+                                style={{ margin: "4px 0 0", fontSize: "12px" }}
+                              >
+                                {assignedPartner.email}
+                              </p>
+                            )}
+                            <p
+                              style={{
+                                margin: "5px 0 0",
+                                color: "#236b35",
+                                fontSize: "12px",
+                              }}
+                            >
+                              Assigned
+                            </p>
+                          </div>
+                        ) : !canAssign ? (
+                          <span className="owner-muted">
+                            {status === "placed"
+                              ? "Confirm order first"
+                              : "Not available for assignment"}
+                          </span>
+                        ) : (
+                          <div
+                            style={{
+                              display: "flex",
+                              flexDirection: "column",
+                              gap: "8px",
+                              minWidth: "190px",
+                            }}
                           >
-                            {assigningOrderId === order.id
-                              ? "Assigning..."
-                              : "Assign Partner"}
-                          </button>
-                        </div>
-                      )}
-                    </td>
-                  </tr>
+                            <select
+                              aria-label={`Delivery partner for order ${order.id}`}
+                              value={selectedPartners[order.id] || ""}
+                              onChange={(event) => {
+                                setSelectedPartners((previous) => ({
+                                  ...previous,
+                                  [order.id]: event.target.value,
+                                }));
+                                setActionError("");
+                                setActionMessage("");
+                              }}
+                              disabled={
+                                loadingPartners ||
+                                assigningOrderId !== null ||
+                                updatingOrderId !== null ||
+                                deliveryPartners.length === 0
+                              }
+                            >
+                              <option value="">
+                                Select delivery partner
+                              </option>
+
+                              {deliveryPartners.map((partner) => (
+                                <option
+                                  key={partner.id}
+                                  value={partner.id}
+                                >
+                                  {partner.name} ({partner.email})
+                                </option>
+                              ))}
+                            </select>
+
+                            <button
+                              type="button"
+                              className="owner-primary"
+                              disabled={
+                                !selectedPartners[order.id] ||
+                                loadingPartners ||
+                                assigningOrderId !== null ||
+                                updatingOrderId !== null
+                              }
+                              onClick={() => assignDeliveryPartner(order)}
+                            >
+                              {assigningOrderId === order.id
+                                ? "Assigning..."
+                                : "Assign Partner"}
+                            </button>
+                          </div>
+                        )}
+                        </td>
+                    </tr>
+
+                    {isExpanded && (
+                      <tr id={`order-items-${order.id}`}>
+                        <td colSpan={8}>
+                          <div
+                            style={{
+                              padding: "18px",
+                              background: "#fffaf5",
+                              borderRadius: "10px",
+                            }}
+                          >
+                            <h3
+                              style={{
+                                margin: "0 0 14px",
+                                color: "#333",
+                                fontSize: "16px",
+                              }}
+                            >
+                              Food Items — Order #{getOrderId(order)}
+                            </h3>
+
+                            {orderItems.length === 0 ? (
+                              <p className="owner-muted">
+                                No food items found for this order.
+                              </p>
+                            ) : (
+                              <div style={{ overflowX: "auto" }}>
+                                <table
+                                  style={{
+                                    width: "100%",
+                                    borderCollapse: "collapse",
+                                    background: "#fff",
+                                  }}
+                                >
+                                  <thead>
+                                    <tr>
+                                      <th style={itemHeaderStyle}>Food Item</th>
+                                      <th style={itemHeaderStyle}>Quantity</th>
+                                      <th style={itemHeaderStyle}>Unit Price</th>
+                                      <th style={itemHeaderStyle}>Total</th>
+                                    </tr>
+                                  </thead>
+
+                                  <tbody>
+                                    {orderItems.map((item) => (
+                                      <tr key={item.id}>
+                                        <td style={itemCellStyle}>
+                                          <strong>
+                                            {item.item_name ||
+                                              item.menu_item?.name ||
+                                              item.name ||
+                                              "Food Item"}
+                                          </strong>
+                                        </td>
+
+                                        <td style={itemCellStyle}>
+                                          {item.quantity}
+                                        </td>
+
+                                        <td style={itemCellStyle}>
+                                          {formatCurrency(item.unit_price)}
+                                        </td>
+
+                                        <td style={itemCellStyle}>
+                                          {formatCurrency(item.line_total)}
+                                        </td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+
+                            <div
+                              style={{
+                                maxWidth: "320px",
+                                marginLeft: "auto",
+                                marginTop: "16px",
+                              }}
+                            >
+                              {[
+                                ["Subtotal", order.subtotal],
+                                ["Discount", order.discount_amount],
+                                ["Delivery Fee", order.delivery_fee],
+                                ["Order Total", getOrderTotal(order)],
+                              ].map(([label, amount]) => (
+                                <div
+                                  key={label}
+                                  style={{
+                                    display: "flex",
+                                    justifyContent: "space-between",
+                                    padding: "6px 0",
+                                    fontSize: "13px",
+                                    borderBottom: "1px solid #eee",
+                                  }}
+                                >
+                                  <span>{label}</span>
+                                  <strong>
+                                    {formatCurrency(amount)}
+                                  </strong>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+
+                  </Fragment>
                 );
               })}
             </tbody>

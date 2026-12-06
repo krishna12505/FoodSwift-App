@@ -2,6 +2,8 @@ import { useEffect, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import "./AdminDashboard.css";
 import AdminCoupons from "./AdminCoupons";
+import AdminStaffManagement from "./AdminStaffManagement";
+import AdminDeliveryPartners from "./AdminDeliveryPartners";
 import API_BASE_URL from "../config/api";
 import * as XLSX from "xlsx";
 import {
@@ -23,6 +25,8 @@ const API_URL = API_BASE_URL;
 const navigation = [
   { id: "overview", label: "Overview", icon: "▦" },
   { id: "users", label: "Users", icon: "♙" },
+  { id: "delivery-partners", label: "Delivery Partners", icon: "♧" },
+  { id: "staff", label: "Staff Management", icon: "▣" },
   { id: "restaurants", label: "Restaurants", icon: "♨" },
   { id: "orders", label: "Orders", icon: "▤" },
   { id: "reviews", label: "Reviews", icon: "☆" },
@@ -125,6 +129,22 @@ const downloadExcel = (data, sheetName, fileName) => {
 
 function AdminDashboard() {
   const [activePage, setActivePage] = useState("overview");
+  const [staffPermissions, setStaffPermissions] = useState({});
+  const [permissionsLoading, setPermissionsLoading] = useState(true);
+
+  const loggedInUser = (() => {
+    try {
+      return JSON.parse(localStorage.getItem("user") || "{}");
+    } catch {
+      return {};
+    }
+  })();
+
+  const userRole = loggedInUser.role || "";
+  const isSuperAdmin = userRole === "admin";
+
+  const isStaff =
+    ["staff", "support_manager", "support_agent"].includes(userRole);
 
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -220,9 +240,79 @@ function AdminDashboard() {
   }, [getToken]);
 
   const changePage = (page) => {
+    if (permissionsLoading) return;
+
+    const module = pagePermissionMap[page];
+
+    if (!isSuperAdmin && (!module || !canAccessModule(module))) {
+      return;
+    }
+
     setSelectedOrder(null);
     setActivePage(page);
   };
+
+
+  const canAccessModule = (module) => {
+    if (isSuperAdmin) return true;
+
+    const allowed = staffPermissions[module] || [];
+    return allowed.includes("view") || allowed.includes("manage");
+  };
+
+  const canPerformAction = (module, action) => {
+    if (isSuperAdmin) return true;
+
+    const allowed = staffPermissions[module] || [];
+    return allowed.includes("manage") || allowed.includes(action);
+  };
+
+
+  const pagePermissionMap = {
+    overview: "dashboard",
+    users: "users",
+    restaurants: "restaurants",
+    orders: "orders",
+    reviews: "reviews",
+    reports: "reports",
+    "delivery-partners": "delivery_partners",
+    coupons: "coupons",
+  };
+
+  const visibleNavigation = navigation.filter((item) => {
+    // Super Admin retains access to every existing navigation item.
+    if (isSuperAdmin) return true;
+
+    // Staff management remains restricted to Super Admin.
+    if (item.id === "staff") return false;
+
+    // Show mapped modules only when staff has view or manage permission.
+    const module = pagePermissionMap[item.id];
+
+    return module ? canAccessModule(module) : false;
+  });
+
+
+
+  // Move staff to their first permitted page after permissions load.
+  useEffect(() => {
+    if (permissionsLoading || isSuperAdmin) return;
+
+    const currentModule = pagePermissionMap[activePage];
+
+    if (currentModule && canAccessModule(currentModule)) return;
+
+    const firstAvailablePage = visibleNavigation[0]?.id;
+
+    if (firstAvailablePage) {
+      setActivePage(firstAvailablePage);
+    }
+  }, [
+    permissionsLoading,
+    isSuperAdmin,
+    activePage,
+    staffPermissions,
+  ]);
   // ==========================================
 // ADMIN NOTIFICATIONS
 // ==========================================
@@ -286,51 +376,100 @@ const markNotificationAsRead = async (notificationId) => {
 
 
 
-  // Dashboard statistics
-  useEffect(() => {
-    let active = true;
+  // ==========================================
+// STAFF PERMISSIONS + DASHBOARD STATISTICS
+// ==========================================
+    useEffect(() => {
+      let active = true;
 
-    async function fetchDashboardStats() {
-      try {
-        if (!getToken()) {
-          navigate("/", { replace: true });
-          return;
-        }
+      async function initializeDashboard() {
+        try {
+          if (!getToken()) {
+            navigate("/", { replace: true });
+            return;
+          }
 
-        const response = await fetch(
-          `${API_URL}/account/admin/dashboard-stats/`,
-          { headers: getAuthHeaders() }
-        );
+          let permissions = {};
 
-        if (response.status === 401 || response.status === 403) {
-          throw new Error(
-            "Admin access denied. Sign in with your admin account."
+          if (isStaff) {
+            const permissionResponse = await fetch(
+              `${API_URL}/account/staff/my-permissions/`,
+              {
+                headers: getAuthHeaders(),
+              }
+            );
+
+            if (!permissionResponse.ok) {
+              throw new Error(
+                permissionResponse.status === 404
+                  ? "Staff profile not found. Please contact your Super Admin."
+                  : "Unable to load your staff permissions."
+              );
+            }
+
+            const permissionData = await permissionResponse.json();
+            permissions = permissionData.permissions || {};
+          } else if (!isSuperAdmin) {
+            throw new Error("You are not authorized to access this dashboard.");
+          }
+
+          if (!active) return;
+
+          setStaffPermissions(permissions);
+          setPermissionsLoading(false);
+
+          // Load dashboard statistics only when dashboard.view is allowed.
+          const hasDashboardAccess =
+            isSuperAdmin ||
+            (permissions.dashboard || []).includes("view") ||
+            (permissions.dashboard || []).includes("manage");
+
+          if (!hasDashboardAccess) {
+            setStats(null);
+            setLoading(false);
+            setError("");
+            return;
+          }
+
+          const response = await fetch(
+            `${API_URL}/account/admin/dashboard-stats/`,
+            {
+              headers: getAuthHeaders(),
+            }
           );
-        }
 
-        if (!response.ok) {
-          throw new Error(
-            `Unable to load dashboard statistics (${response.status}).`
-          );
-        }
+          if (!response.ok) {
+            throw new Error(
+              response.status === 403
+                ? "Your account has dashboard access, but the backend dashboard permission has not been enabled yet."
+                : `Unable to load dashboard statistics (${response.status}).`
+            );
+          }
 
-        const data = await response.json();
-        if (active) {
-          setStats(data);
-          setError("");
+          const data = await response.json();
+
+          if (active) {
+            setStats(data);
+            setError("");
+          }
+        } catch (err) {
+          if (active) {
+            setError(err.message || "Unable to initialize dashboard.");
+          }
+        } finally {
+          if (active) {
+            setPermissionsLoading(false);
+            setLoading(false);
+          }
         }
-      } catch (err) {
-        if (active) setError(err.message || "Unable to load statistics.");
-      } finally {
-        if (active) setLoading(false);
       }
-    }
 
-    fetchDashboardStats();
-    return () => {
-      active = false;
-    };
-  }, [navigate, getToken, getAuthHeaders]);
+      initializeDashboard();
+
+      return () => {
+        active = false;
+      };
+    }, [navigate, getToken, getAuthHeaders, isStaff, isSuperAdmin]);
 
   // ==========================================
   // ADMIN NOTIFICATION AUTO REFRESH
@@ -1401,7 +1540,7 @@ const topRestaurantOrders = (() => {
         <div className="admin-nav-label">WORKSPACE</div>
 
         <nav className="admin-navigation">
-          {navigation.map((item) => (
+          {visibleNavigation.map((item) => (
             <button
               key={item.id}
               className={activePage === item.id ? "active" : ""}
@@ -1417,8 +1556,10 @@ const topRestaurantOrders = (() => {
           <div className="admin-profile">
             <div className="admin-avatar">A</div>
             <div>
-              <strong>Administrator</strong>
-              <span>Platform Management</span>
+              <strong>{loggedInUser.name || loggedInUser.email || "User"}</strong>
+              <span>
+                {isSuperAdmin ? "Super Admin" : formatLabel(userRole)}
+              </span>
             </div>
           </div>
 
@@ -1615,7 +1756,7 @@ const topRestaurantOrders = (() => {
               </div>
 
               <div className="admin-module-grid">
-                {navigation
+                {visibleNavigation
                   .filter((item) => item.id !== "overview")
                   .map((item) => (
                     <button
@@ -1914,13 +2055,15 @@ const topRestaurantOrders = (() => {
                   {restaurantsLoading ? "Refreshing..." : "Refresh Restaurants"}
                 </button>
 
-                <button
-                  type="button"
-                  style={primaryButtonStyle}
-                  onClick={openRestaurantForm}
-                >
-                  + Add Restaurant
-                </button>
+                {canPerformAction("restaurants", "create") && (
+                  <button
+                    type="button"
+                    style={primaryButtonStyle}
+                    onClick={openRestaurantForm}
+                  >
+                    + Add Restaurant
+                  </button>
+                )}
               </div>
             </div>
 
@@ -1955,24 +2098,29 @@ const topRestaurantOrders = (() => {
                     </h2>
                   </div>
 
-                  <div className="admin-stat-card">
-                    <h4>Approved</h4>
-                    <h2>
-                      {restaurants.filter(
-                        (r) => r.verification_status === "approved"
-                      ).length}
-                    </h2>
-                  </div>
+                  {canPerformAction("restaurants", "edit") && (
+                    <>
+                      <div className="admin-stat-card">
+                        <h4>Approved</h4>
+                        <h2>
+                          {restaurants.filter(
+                            (r) => r.verification_status === "approved"
+                          ).length}
+                        </h2>
+                      </div>
 
-                  <div className="admin-stat-card">
-                    <h4>Pending Verification</h4>
-                    <h2>
-                      {restaurants.filter(
-                        (r) => (r.verification_status || "pending") === "pending"
-                      ).length}
-                    </h2>
-                  </div>
+                      <div className="admin-stat-card">
+                        <h4>Pending Verification</h4>
+                        <h2>
+                          {restaurants.filter(
+                            (r) => (r.verification_status || "pending") === "pending"
+                          ).length}
+                        </h2>
+                      </div>
+                    </>
+                  )}
                 </div>
+
 
                 {/* Top 5 Restaurants by Orders */}
                 <div
@@ -2319,7 +2467,7 @@ const topRestaurantOrders = (() => {
             )}
 
             {/* Add restaurant form */}
-            {showRestaurantForm && (
+            {showRestaurantForm && canPerformAction("restaurants", "create") && (
               <section
                 style={{
                   marginTop: 24,
@@ -2564,6 +2712,7 @@ const topRestaurantOrders = (() => {
                     >
                       {restaurantSaving ? "Saving Restaurant..." : "Save Restaurant"}
                     </button>
+
                     <button
                       type="button"
                       style={secondaryButtonStyle}
@@ -2815,8 +2964,9 @@ const topRestaurantOrders = (() => {
                               </td>
 
                               <td style={{ ...cellStyle, minWidth: 190 }}>
-                                <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
-                                  {restaurant.verification_status !== "approved" && (
+                                {canPerformAction("restaurants", "edit") && (
+                                  <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
+                                   {restaurant.verification_status !== "approved" && (
                                     <button
                                       type="button"
                                       style={{
@@ -2866,7 +3016,8 @@ const topRestaurantOrders = (() => {
                                       Request Information
                                     </button>
                                   )}
-                                </div>
+                                  </div>
+                                )}
                               </td>
                             </tr>
                           );
@@ -2905,31 +3056,37 @@ const topRestaurantOrders = (() => {
               </div>
 
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                <button
-                  type="button"
-                  className="admin-primary-button"
-                  onClick={handleExportOrdersExcel}
-                  disabled={ordersExporting}
-                >
-                  {ordersExporting ? "Exporting..." : "↓ Export Excel"}
-                </button>
+                {canAccessModule("orders") && (
+                  <>
+                    <button
+                      type="button"
+                      className="admin-primary-button"
+                      onClick={handleExportOrdersExcel}
+                      disabled={ordersExporting}
+                    >
+                      {ordersExporting ? "Exporting..." : "↓ Export Excel"}
+                    </button>
 
-                <button
-                  type="button"
-                  className="admin-primary-button"
-                  onClick={() => toggleVisualDashboard("orders")}
-                >
-                  {visualDashboard.orders ? "Hide Visual Dashboard" : "Visual Dashboard"}
-                </button>
+                    <button
+                      type="button"
+                      className="admin-primary-button"
+                      onClick={() => toggleVisualDashboard("orders")}
+                    >
+                      {visualDashboard.orders
+                        ? "Hide Visual Dashboard"
+                        : "Visual Dashboard"}
+                    </button>
 
-                <button
-                  type="button"
-                  className="admin-primary-button"
-                  onClick={fetchOrders}
-                  disabled={ordersLoading}
-                >
-                  {ordersLoading ? "Refreshing..." : "↻ Refresh Orders"}
-                </button>
+                    <button
+                      type="button"
+                      className="admin-primary-button"
+                      onClick={fetchOrders}
+                      disabled={ordersLoading}
+                    >
+                      {ordersLoading ? "Refreshing..." : "↻ Refresh Orders"}
+                    </button>
+                  </>
+                )}
               </div>
             </div>
 
@@ -3195,6 +3352,7 @@ const topRestaurantOrders = (() => {
                           <td style={{ ...cellStyle, minWidth: 140 }}>{order.delivery_partner?.name || "Unassigned"}</td>
                           <td style={{ ...cellStyle, minWidth: 145 }}>{formatDate(order.created_at)}</td>
                           <td style={cellStyle}>
+                            {canAccessModule("orders") && (
                             <button
                               type="button"
                               onClick={() => setSelectedOrder(order)}
@@ -3211,6 +3369,7 @@ const topRestaurantOrders = (() => {
                             >
                               View Details
                             </button>
+                            )}
                           </td>
                         </tr>
                       ))}
@@ -3615,6 +3774,7 @@ const topRestaurantOrders = (() => {
                           </td>
 
                           <td style={cellStyle}>
+                            {canPerformAction("reviews", "delete") && (
                             <button
                               type="button"
                               disabled={deletingReviewId !== null}
@@ -3639,6 +3799,7 @@ const topRestaurantOrders = (() => {
                                 ? "Deleting..."
                                 : "Delete"}
                             </button>
+                            )}
                           </td>
                         </tr>
                       ))}
@@ -3668,15 +3829,27 @@ const topRestaurantOrders = (() => {
           </section>
         )}
 
-        {/* Coupons details modal */}
-        {activePage === "coupons" && (
-          <AdminCoupons getAuthHeaders={getAuthHeaders} />
+        {activePage === "coupons" && canAccessModule("coupons") && (
+          <AdminCoupons
+            getAuthHeaders={getAuthHeaders}
+            isSuperAdmin={isSuperAdmin}
+            staffPermissions={staffPermissions}
+          />
+        )}
+        {activePage === "delivery-partners" && (
+          <AdminDeliveryPartners getAuthHeaders={getAuthHeaders} />
+        )}
+
+        {activePage === "staff" && (
+          <AdminStaffManagement getAuthHeaders={getAuthHeaders} />
         )}
 
 
 
         {/* Order details modal */}
-        {activePage === "orders" && selectedOrder && (
+        {activePage === "orders" &&
+          canAccessModule("orders") &&
+          selectedOrder && (
           <div
             onClick={(event) => {
               if (event.target === event.currentTarget) setSelectedOrder(null);
@@ -3801,6 +3974,8 @@ const topRestaurantOrders = (() => {
                 </p>
               </div>
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                {canAccessModule("reports") && (
+                <>
                 <button
                   type="button"
                   className="admin-primary-button"
@@ -3818,6 +3993,9 @@ const topRestaurantOrders = (() => {
                 >
                   {reportsLoading ? "Loading..." : "↻ Refresh Reports"}
                 </button>
+
+                </>
+              )}
               </div>
 
             </div>
