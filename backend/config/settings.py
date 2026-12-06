@@ -238,27 +238,26 @@ SIMPLE_JWT = {
 
 
 # Email configuration
-EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+# =========================================
+# BREVO HTTPS EMAIL API
+# =========================================
 
-EMAIL_HOST = os.getenv("EMAIL_HOST", "smtp.gmail.com")
-EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
+BREVO_API_KEY = os.getenv("BREVO_API_KEY")
 
-EMAIL_USE_TLS = (
-    os.getenv("EMAIL_USE_TLS", "True").lower() == "true"
+BREVO_SENDER_EMAIL = os.getenv(
+    "BREVO_SENDER_EMAIL",
+    "foodswift1@gmail.com"
 )
 
-EMAIL_USE_SSL = (
-    os.getenv("EMAIL_USE_SSL", "False").lower() == "true"
+BREVO_SENDER_NAME = os.getenv(
+    "BREVO_SENDER_NAME",
+    "FoodSwift"
 )
 
-EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER")
-EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD")
+DEFAULT_FROM_EMAIL = BREVO_SENDER_EMAIL
 
-DEFAULT_FROM_EMAIL = EMAIL_HOST_USER
-
-RESTAURANT_REQUEST_EMAIL = os.getenv("RESTAURANT_REQUEST_EMAIL")
-
-EMAIL_TIMEOUT = 15
+BREVO_API_URL = "https://api.brevo.com/v3/smtp/email"
+BREVO_API_TIMEOUT = 20
 
 CSRF_TRUSTED_ORIGINS = [
     origin.strip()
