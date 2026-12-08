@@ -260,14 +260,25 @@ if DEBUG:
     EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD")
 
     DEFAULT_FROM_EMAIL = EMAIL_HOST_USER
-
 else:
     # Production: Brevo API
     EMAIL_BACKEND = "apps.accounts.email_backend.BrevoEmailBackend"
 
+    BREVO_API_URL = os.getenv(
+        "BREVO_API_URL",
+        "https://api.brevo.com/v3/smtp/email",
+    )
+
+    BREVO_API_TIMEOUT = int(
+        os.getenv("BREVO_API_TIMEOUT", "20")
+    )
+
     BREVO_API_KEY = os.getenv("BREVO_API_KEY")
     BREVO_SENDER_EMAIL = os.getenv("BREVO_SENDER_EMAIL")
-    BREVO_SENDER_NAME = os.getenv("BREVO_SENDER_NAME", "FoodSwift")
+    BREVO_SENDER_NAME = os.getenv(
+        "BREVO_SENDER_NAME",
+        "FoodSwift",
+    )
 
     DEFAULT_FROM_EMAIL = BREVO_SENDER_EMAIL
 

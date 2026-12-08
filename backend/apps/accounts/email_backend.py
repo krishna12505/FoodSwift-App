@@ -12,13 +12,15 @@ logger = logging.getLogger(__name__)
 class BrevoEmailBackend(BaseEmailBackend):
     """
     Django email backend using Brevo's transactional email API.
+    Configuration is loaded from production environment variables.
     """
-
-    API_URL = "https://api.brevo.com/v3/smtp/email"
 
     def send_messages(self, email_messages):
         if not email_messages:
             return 0
+
+        if not settings.BREVO_API_URL:
+            raise ValueError("Brevo API URL is not configured.")
 
         if not settings.BREVO_API_KEY:
             raise ValueError("Brevo API key is not configured.")
@@ -44,14 +46,14 @@ class BrevoEmailBackend(BaseEmailBackend):
                     )
 
                 response = requests.post(
-                    self.API_URL,
+                    settings.BREVO_API_URL,
                     headers={
                         "accept": "application/json",
                         "api-key": settings.BREVO_API_KEY,
                         "content-type": "application/json",
                     },
                     json=payload,
-                    timeout=20,
+                    timeout=settings.BREVO_API_TIMEOUT,
                 )
 
                 if not response.ok:
@@ -62,6 +64,10 @@ class BrevoEmailBackend(BaseEmailBackend):
                     response.raise_for_status()
 
                 sent_count += 1
+
+                logger.info(
+                    "Email successfully accepted by Brevo."
+                )
 
             except Exception:
                 logger.exception(
