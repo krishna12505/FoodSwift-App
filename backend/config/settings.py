@@ -14,6 +14,7 @@ from pathlib import Path
 import os
 from dotenv import load_dotenv
 from datetime import timedelta
+from corsheaders.defaults import default_headers
 
 
 
@@ -227,6 +228,10 @@ CORS_ALLOWED_ORIGINS = [
     ).split(",")
     if origin.strip()
 ]
+CORS_ALLOW_HEADERS = [
+    *default_headers,
+    "x-onboarding-token",
+]
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=30),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
@@ -237,27 +242,38 @@ SIMPLE_JWT = {
 
 
 
-# Email configuration
 # =========================================
-# BREVO HTTPS EMAIL API
+# EMAIL CONFIGURATION
 # =========================================
 
-BREVO_API_KEY = os.getenv("BREVO_API_KEY")
 
-BREVO_SENDER_EMAIL = os.getenv(
-    "BREVO_SENDER_EMAIL",
-    "foodswift1@gmail.com"
-)
+if DEBUG:
+    # Local development: Gmail SMTP
+    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
 
-BREVO_SENDER_NAME = os.getenv(
-    "BREVO_SENDER_NAME",
-    "FoodSwift"
-)
+    EMAIL_HOST = "smtp.gmail.com"
+    EMAIL_PORT = 587
+    EMAIL_USE_TLS = True
+    EMAIL_USE_SSL = False
 
-DEFAULT_FROM_EMAIL = BREVO_SENDER_EMAIL
+    EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER")
+    EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD")
 
-BREVO_API_URL = "https://api.brevo.com/v3/smtp/email"
-BREVO_API_TIMEOUT = 20
+    DEFAULT_FROM_EMAIL = EMAIL_HOST_USER
+
+else:
+    # Production: Brevo API
+    EMAIL_BACKEND = "apps.accounts.email_backend.BrevoEmailBackend"
+
+    BREVO_API_KEY = os.getenv("BREVO_API_KEY")
+    BREVO_SENDER_EMAIL = os.getenv("BREVO_SENDER_EMAIL")
+    BREVO_SENDER_NAME = os.getenv("BREVO_SENDER_NAME", "FoodSwift")
+
+    DEFAULT_FROM_EMAIL = BREVO_SENDER_EMAIL
+
+    if not BREVO_API_KEY or not BREVO_SENDER_EMAIL:
+        raise ValueError("Brevo email configuration is missing")
+
 
 CSRF_TRUSTED_ORIGINS = [
     origin.strip()
