@@ -6,6 +6,11 @@ import "../components/AuthLayout.css";
 
 import RegistrationForm from "../components/RegistrationForm";
 import EmailOTPVerification from "../components/EmailOTPVerification";
+import RestaurantOnboardingWizard from "../components/RestaurantOnboardingWizard";
+
+const ONBOARDING_TOKEN_KEY = "foodswift_restaurant_onboarding_token";
+const APPLICATION_SUBMITTED_KEY =
+  "foodswift_restaurant_application_submitted";
 
 const registrationRoles = {
   customer: {
@@ -30,17 +35,92 @@ function RegistrationModel({ closeRegister, openLogin }) {
   const [registration, setRegistration] = useState(null);
   const [success, setSuccess] = useState(false);
 
+  // Restore an unfinished restaurant application if the modal is reopened.
+  const [onboardingToken, setOnboardingToken] = useState(
+    () => localStorage.getItem(ONBOARDING_TOKEN_KEY) || ""
+  );
+
+  const [applicationSubmitted, setApplicationSubmitted] = useState(
+    () =>
+      localStorage.getItem(APPLICATION_SUBMITTED_KEY) === "true"
+  );
+
+  const [onboardingError, setOnboardingError] = useState("");
+
   const handleRegistrationStarted = (data) => {
     setRegistration(data);
+    setOnboardingError("");
   };
 
-  const handleVerified = () => {
+  // Called after successful email OTP verification.
+  const handleVerified = (data) => {
+    if (selectedRole === "restaurant") {
+      const token = data?.onboarding?.token;
+
+      if (!token) {
+        setOnboardingError(
+          "Email verification succeeded, but the restaurant onboarding token was not received. Please contact support."
+        );
+        return;
+      }
+
+      localStorage.setItem(ONBOARDING_TOKEN_KEY, token);
+      localStorage.removeItem(APPLICATION_SUBMITTED_KEY);
+
+      setOnboardingToken(token);
+      setApplicationSubmitted(false);
+      setRegistration(null);
+      setOnboardingError("");
+
+      // Do not log in the restaurant owner here.
+      return;
+    }
+
+    // Keep the existing Customer and Delivery Partner flows.
     setSuccess(true);
+  };
+
+  // Called after the restaurant application is successfully submitted.
+  const handleApplicationSubmitted = () => {
+    localStorage.removeItem(ONBOARDING_TOKEN_KEY);
+    localStorage.setItem(APPLICATION_SUBMITTED_KEY, "true");
+
+    setOnboardingToken("");
+    setApplicationSubmitted(true);
+    setRegistration(null);
+    setOnboardingError("");
   };
 
   const currentRole = selectedRole
     ? registrationRoles[selectedRole]
     : null;
+
+  // Show the onboarding wizard after restaurant email verification.
+  // The token allows the owner to resume an unfinished application.
+  if (onboardingToken) {
+    return (
+      <div className="modal-overlay">
+        <div
+          className="login-modal registration-modal onboarding-modal"
+          onClick={(event) => event.stopPropagation()}
+        >
+          <button
+            type="button"
+            className="close-button"
+            onClick={closeRegister}
+            aria-label="Close restaurant onboarding"
+          >
+            ×
+          </button>
+
+          <RestaurantOnboardingWizard
+            token={onboardingToken}
+            onSubmitted={handleApplicationSubmitted}
+          />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -61,7 +141,6 @@ function RegistrationModel({ closeRegister, openLogin }) {
         </button>
 
         {/* LEFT BRANDING PANEL */}
-
         <div className="login-left">
           <div className="login-logo">
             <img
@@ -79,10 +158,32 @@ function RegistrationModel({ closeRegister, openLogin }) {
         </div>
 
         {/* RIGHT REGISTRATION PANEL */}
-
         <div className="login-right">
+          {applicationSubmitted ? (
+            <>
+              <h1>Application Submitted!</h1>
 
-          {success ? (
+              <p className="modal-subtitle">
+                Your restaurant application has been submitted
+                successfully.
+              </p>
+
+              <p className="registration-success">
+                Your application is now pending Super Admin
+                review. You will receive an email notification
+                when a decision is made. You can sign in after
+                your restaurant is approved.
+              </p>
+
+              <button
+                type="button"
+                className="login-submit"
+                onClick={closeRegister}
+              >
+                Close
+              </button>
+            </>
+          ) : success ? (
             <>
               <h1>Registration Successful!</h1>
 
@@ -112,11 +213,20 @@ function RegistrationModel({ closeRegister, openLogin }) {
             </>
           ) : registration ? (
             <>
+              {onboardingError && (
+                <p className="registration-error" role="alert">
+                  {onboardingError}
+                </p>
+              )}
+
               <EmailOTPVerification
                 registrationId={registration.registrationId}
                 email={registration.email}
                 onVerified={handleVerified}
-                onBack={() => setRegistration(null)}
+                onBack={() => {
+                  setRegistration(null);
+                  setOnboardingError("");
+                }}
               />
             </>
           ) : selectedRole ? (

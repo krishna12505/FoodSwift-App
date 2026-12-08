@@ -8,7 +8,10 @@ from .views import (
     AdminRestaurantListView,
     AdminRestaurantCreateView,
     AdminRestaurantVerificationView,
-    RestaurantRegistrationEmailView
+    RestaurantRegistrationEmailView,
+    RestaurantOnboardingDraftView,
+    RestaurantOnboardingSubmitView,
+    AdminRestaurantApplicationDetailView,
 )
 
 urlpatterns = [
@@ -58,5 +61,20 @@ urlpatterns = [
         "registration-request/",
         RestaurantRegistrationEmailView.as_view(),
         name="restaurant-registration-request",
+    ),
+    path(
+        "onboarding/draft/",
+        RestaurantOnboardingDraftView.as_view(),
+        name="restaurant-onboarding-draft",
+    ),
+    path(
+        "onboarding/submit/",
+        RestaurantOnboardingSubmitView.as_view(),
+        name="restaurant-onboarding-submit",
+    ),
+    path(
+        "admin/restaurants/<int:pk>/application/",
+        AdminRestaurantApplicationDetailView.as_view(),
+        name="admin-restaurant-application-detail",
     ),
 ]

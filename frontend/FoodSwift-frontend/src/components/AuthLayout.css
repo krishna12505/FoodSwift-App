@@ -494,3 +494,51 @@
     font-size: 20px;
   }
 }
+
+
+/* =========================================
+   RESTAURANT ONBOARDING MODAL
+========================================= */
+
+.onboarding-modal {
+  width: min(1100px, 96vw);
+  max-width: 1100px;
+  max-height: 94vh;
+  height: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: block;
+  position: relative;
+  padding: 30px;
+  box-sizing: border-box;
+}
+
+.onboarding-modal .close-button {
+  position: sticky;
+  top: 0;
+  float: right;
+  z-index: 100;
+}
+
+.registration-error {
+  width: 100%;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  border: 1px solid #ffcaca;
+  border-radius: 8px;
+  background: #fff0f0;
+  color: #c62828;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+@media (max-width: 650px) {
+  .onboarding-modal {
+    width: 100%;
+    max-width: 100%;
+    max-height: 100vh;
+    min-height: 100vh;
+    border-radius: 0;
+    padding: 18px 14px;
+  }
+}

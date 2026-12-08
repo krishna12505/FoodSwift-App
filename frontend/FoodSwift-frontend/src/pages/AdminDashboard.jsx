@@ -173,6 +173,9 @@ function AdminDashboard() {
   const [roleFilter, setRoleFilter] = useState("all");
 
   const [restaurants, setRestaurants] = useState([]);
+  const [selectedRestaurantApplication, setSelectedRestaurantApplication] = useState(null);
+  const [applicationLoading, setApplicationLoading] = useState(false);
+  const [applicationError, setApplicationError] = useState("");
   const [restaurantsLoading, setRestaurantsLoading] = useState(false);
   const [restaurantsError, setRestaurantsError] = useState("");
   const [restaurantSearch, setRestaurantSearch] = useState("");
@@ -730,6 +733,38 @@ const markNotificationAsRead = async (notificationId) => {
     }
   };
 
+  const handleViewRestaurantApplication = async (restaurant) => {
+    setApplicationLoading(true);
+    setApplicationError("");
+    setSelectedRestaurantApplication(null);
+
+    try {
+      const response = await fetch(
+        `${API_URL}/restaurants/admin/restaurants/${restaurant.id}/application/`,
+        {
+          method: "GET",
+          headers: getAuthHeaders(),
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data.detail || "Unable to load restaurant application."
+        );
+      }
+
+      console.log("Restaurant application API response:", data);
+      setSelectedRestaurantApplication(data);
+    } catch (error) {
+      setApplicationError(
+        error.message || "Unable to load restaurant application."
+      );
+    } finally {
+      setApplicationLoading(false);
+    }
+  };
 
   // Admin: approve, reject, or request more information
 
@@ -2966,6 +3001,19 @@ const topRestaurantOrders = (() => {
                               <td style={{ ...cellStyle, minWidth: 190 }}>
                                 {canPerformAction("restaurants", "edit") && (
                                   <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
+                                    <button
+                                      type="button"
+                                      style={{
+                                        ...actionButtonStyle,
+                                        borderColor: "#fed7aa",
+                                        background: "#fff7ed",
+                                        color: "#c2410c",
+                                      }}
+                                      onClick={() => handleViewRestaurantApplication(restaurant)}
+                                      disabled={applicationLoading}
+                                    >
+                                      View Application
+                                    </button>
                                    {restaurant.verification_status !== "approved" && (
                                     <button
                                       type="button"
@@ -3043,7 +3091,189 @@ const topRestaurantOrders = (() => {
 
               </>
             )}
+
+            {/* Restaurant Application Details */}
+            {(applicationLoading ||
+              applicationError ||
+              selectedRestaurantApplication) && (
+              <div
+                style={{
+                  position: "fixed",
+                  inset: 0,
+                  background: "rgba(0, 0, 0, 0.6)",
+                  display: "flex",
+                  justifyContent: "center",
+                  alignItems: "center",
+                  padding: 20,
+                  zIndex: 9999,
+                }}
+              >
+                <div
+                  style={{
+                    background: "#fff",
+                    width: "100%",
+                    maxWidth: 850,
+                    maxHeight: "90vh",
+                    overflowY: "auto",
+                    borderRadius: 14,
+                    padding: 24,
+                    boxShadow: "0 10px 40px rgba(0,0,0,0.2)",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: 12,
+                      marginBottom: 20,
+                    }}
+                  >
+                    <h2 style={{ margin: 0 }}>
+                      Restaurant Application Details
+                    </h2>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedRestaurantApplication(null);
+                        setApplicationError("");
+                      }}
+                      style={secondaryButtonStyle}
+                    >
+                      × Close
+                    </button>
+                  </div>
+
+                  {applicationLoading && (
+                    <p>Loading restaurant application...</p>
+                  )}
+
+                  {applicationError && (
+                    <div
+                      role="alert"
+                      style={{
+                        padding: 12,
+                        background: "#fef2f2",
+                        color: "#b91c1c",
+                        borderRadius: 8,
+                      }}
+                    >
+                      {applicationError}
+                    </div>
+                  )}
+
+                  {selectedRestaurantApplication && (
+                    <>
+                      <div
+                        style={{
+                          padding: 16,
+                          background: "#fff7ed",
+                          borderRadius: 10,
+                          marginBottom: 20,
+                        }}
+                      >
+                        <h3 style={{ marginTop: 0 }}>
+                          {selectedRestaurantApplication.restaurant?.name ||
+                            "Restaurant"}
+                        </h3>
+
+                        <p>
+                          <strong>Restaurant ID:</strong>{" "}
+                          {selectedRestaurantApplication.restaurant?.id || "—"}
+                        </p>
+
+                        <p>
+                          <strong>Owner:</strong>{" "}
+                          {selectedRestaurantApplication.owner?.name || "—"}
+                        </p>
+
+                        <p>
+                          <strong>Email:</strong>{" "}
+                          {selectedRestaurantApplication.owner?.email || "—"}
+                        </p>
+
+                        <p>
+                          <strong>Phone:</strong>{" "}
+                          {selectedRestaurantApplication.owner?.phone || "—"}
+                        </p>
+
+                        <p>
+                          <strong>Application Status:</strong>{" "}
+                          {selectedRestaurantApplication.application?.status || "—"}
+                        </p>
+
+                        <p>
+                          <strong>Verification Status:</strong>{" "}
+                          {selectedRestaurantApplication.restaurant
+                            ?.verification_status || "pending"}
+                        </p>
+                      </div>
+
+                      <h3>Submitted Application Information</h3>
+
+                      
+                        {selectedRestaurantApplication.application?.application_data &&
+                        Object.keys(selectedRestaurantApplication.application.application_data).length > 0 ? (
+                          <div
+                            style={{
+                              display: "grid",
+                              gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                              gap: 16,
+                            }}
+                          >
+                            {Object.entries(
+                              selectedRestaurantApplication.application.application_data
+                            ).map(([key, value]) => (
+                              <div
+                                key={key}
+                                style={{
+                                  padding: 14,
+                                  border: "1px solid #e5e7eb",
+                                  borderRadius: 10,
+                                  background: "#f9fafb",
+                                }}
+                              >
+                                <div
+                                  style={{
+                                    fontSize: 12,
+                                    color: "#6b7280",
+                                    marginBottom: 6,
+                                    fontWeight: 600,
+                                  }}
+                                >
+                                  {formatLabel(key)}
+                                </div>
+
+                                <div
+                                  style={{
+                                    fontSize: 14,
+                                    color: "#111827",
+                                    whiteSpace: "pre-wrap",
+                                    overflowWrap: "anywhere",
+                                  }}
+                                >
+                                  {value === null || value === undefined || value === ""
+                                    ? "—"
+                                    : typeof value === "object"
+                                      ? JSON.stringify(value)
+                                      : String(value)}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <p>No application information was submitted.</p>
+                        )}
+
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+
           </section>
+          
         )}
 
         {/* Orders */}

@@ -1,6 +1,8 @@
-
+import hashlib
+import secrets
+from datetime import timedelta
 import uuid
-
+from apps.restaurants.models import RestaurantOnboardingDraft
 from django.conf import settings
 from django.contrib.auth import (
     get_user_model,
@@ -320,6 +322,7 @@ class EmailOTPResendView(APIView):
 # VERIFY EMAIL OTP AND CREATE ACCOUNT
 # ==========================================
 
+
 class EmailOTPVerifyView(APIView):
 
     permission_classes = [AllowAny]
@@ -334,15 +337,18 @@ class EmailOTPVerifyView(APIView):
         serializer.is_valid(raise_exception=True)
 
         registration_id = serializer.context["registration"].id
-
         submitted_otp = serializer.validated_data["otp"]
+
+        onboarding_token = None
+        account_id = None
+        account_name = None
+        account_email = None
+        account_role = None
 
         try:
 
             with transaction.atomic():
 
-                # Lock registration draft to prevent concurrent
-                # verification and account creation.
                 registration = (
                     RegistrationDraft.objects
                     .select_for_update()
@@ -372,7 +378,6 @@ class EmailOTPVerifyView(APIView):
                         status=status.HTTP_400_BAD_REQUEST,
                     )
 
-                # Check duplicate email before consuming the OTP.
                 if Account.objects.filter(
                     email__iexact=registration.email
                 ).exists():
@@ -388,7 +393,6 @@ class EmailOTPVerifyView(APIView):
                         status=status.HTTP_409_CONFLICT,
                     )
 
-                # Verify OTP.
                 result = verify_email_otp(
                     registration,
                     submitted_otp,
@@ -403,8 +407,11 @@ class EmailOTPVerifyView(APIView):
                         status=status.HTTP_400_BAD_REQUEST,
                     )
 
-                # Create account only after email verification.
-                # Password is already hashed in RegistrationDraft.
+                is_restaurant_owner = (
+                    registration.role == Account.Role.RESTAURANT_OWNER
+                )
+
+                # Restaurant owners remain inactive until approval.
                 account = Account(
                     username=registration.email,
                     name=registration.name,
@@ -412,18 +419,34 @@ class EmailOTPVerifyView(APIView):
                     phone=registration.phone,
                     role=registration.role,
                     password=registration.password_hash,
-                    is_active=True,
+                    is_active=not is_restaurant_owner,
                 )
 
                 account.save()
 
-                # Preserve account information before deleting draft.
+                # Create private onboarding access for restaurant owners.
+                if is_restaurant_owner:
+
+                    onboarding_token = secrets.token_urlsafe(32)
+
+                    token_hash = hashlib.sha256(
+                        onboarding_token.encode("utf-8")
+                    ).hexdigest()
+
+                    RestaurantOnboardingDraft.objects.create(
+                        owner=account,
+                        application_data={},
+                        access_token_hash=token_hash,
+                        current_step="basic_info",
+                        status=RestaurantOnboardingDraft.Status.IN_PROGRESS,
+                        expires_at=timezone.now() + timedelta(days=30),
+                    )
+
                 account_id = account.id
                 account_name = account.name
                 account_email = account.email
                 account_role = account.role
 
-                # Delete temporary registration and OTP data.
                 registration.delete()
 
         except RegistrationDraft.DoesNotExist:
@@ -447,14 +470,39 @@ class EmailOTPVerifyView(APIView):
                 status=status.HTTP_409_CONFLICT,
             )
 
-        # Send welcome email after successful database transaction.
-        try:
+        # Send the existing welcome email to customers and delivery partners.
+        # Restaurant owners receive a separate onboarding message later.
+        if account_role != Account.Role.RESTAURANT_OWNER:
 
-            send_welcome_email(account)
+            try:
+                send_welcome_email(account)
 
-        except Exception as error:
+            except Exception as error:
+                print("Welcome email failed:", str(error))
 
-            print("Welcome email failed:", str(error))
+        if account_role == Account.Role.RESTAURANT_OWNER:
+
+            return Response(
+                {
+                    "message": (
+                        "Email verified successfully. "
+                        "Please complete your restaurant application. "
+                        "Your account will become active after Super Admin approval."
+                    ),
+                    "user": {
+                        "id": account_id,
+                        "name": account_name,
+                        "email": account_email,
+                        "role": account_role,
+                    },
+                    "onboarding": {
+                        "token": onboarding_token,
+                        "status": "in_progress",
+                        "expires_in_days": 30,
+                    },
+                },
+                status=status.HTTP_201_CREATED,
+            )
 
         return Response(
             {

@@ -58,6 +58,7 @@ class RestaurantMenuListView(generics.ListAPIView):
         return queryset
 
 
+
 class OwnerMenuListCreateView(generics.ListCreateAPIView):
 
     serializer_class = MenuItemSerializer
@@ -65,7 +66,9 @@ class OwnerMenuListCreateView(generics.ListCreateAPIView):
 
     def get_queryset(self):
         return MenuItem.objects.filter(
-            restaurant__owner=self.request.user
+            restaurant__owner=self.request.user,
+            restaurant__is_active=True,
+            restaurant__verification_status="approved",
         ).select_related("restaurant")
 
     def perform_create(self, serializer):
@@ -77,7 +80,17 @@ class OwnerMenuListCreateView(generics.ListCreateAPIView):
                 "You can only add menu items to your own restaurant."
             )
 
+        if (
+            not restaurant.is_active
+            or restaurant.verification_status != "approved"
+        ):
+            raise PermissionDenied(
+                "Your restaurant must be approved before managing menu items."
+            )
+
         serializer.save()
+
+
 
 
 class OwnerMenuDetailView(generics.RetrieveUpdateDestroyAPIView):
@@ -87,5 +100,7 @@ class OwnerMenuDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     def get_queryset(self):
         return MenuItem.objects.filter(
-            restaurant__owner=self.request.user
+            restaurant__owner=self.request.user,
+            restaurant__is_active=True,
+            restaurant__verification_status="approved",
         ).select_related("restaurant")

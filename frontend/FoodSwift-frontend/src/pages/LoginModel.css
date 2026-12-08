@@ -610,3 +610,93 @@
     height: 50px;
     margin-top: 5px;
 }
+
+
+/* =========================================
+   FOODSWIFT RESTAURANT ONBOARDING MODAL
+========================================= */
+
+.registration-modal.onboarding-modal {
+    width: min(1100px, 96vw);
+    max-width: 1100px;
+
+    height: min(900px, calc(100vh - 30px));
+    height: min(900px, calc(100dvh - 30px));
+
+    min-height: 0;
+    max-height: 95vh;
+    max-height: 95dvh;
+
+    display: block;
+    position: relative;
+
+    padding: 30px;
+    overflow-x: hidden;
+    overflow-y: auto;
+
+    background: #ffffff;
+    border-radius: 18px;
+    box-sizing: border-box;
+}
+
+/* Keep the close button accessible while scrolling */
+.registration-modal.onboarding-modal .close-button {
+    position: absolute;
+    top: 12px;
+    right: 14px;
+    z-index: 100;
+}
+
+/* Onboarding wizard container */
+.onboarding-modal > *:not(.close-button) {
+    width: 100%;
+    min-width: 0;
+}
+
+/* Registration error */
+.registration-error {
+    width: 100%;
+    padding: 12px 14px;
+    margin-bottom: 16px;
+
+    background: #fff0f0;
+    border: 1px solid #ffcaca;
+    border-radius: 8px;
+
+    color: #c62828;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+/* Scrollbar */
+.onboarding-modal::-webkit-scrollbar {
+    width: 6px;
+}
+
+.onboarding-modal::-webkit-scrollbar-thumb {
+    background: #d5d5d5;
+    border-radius: 10px;
+}
+
+/* =========================================
+   MOBILE ONBOARDING MODAL
+========================================= */
+
+@media (max-width: 700px) {
+    .registration-modal.onboarding-modal {
+        width: 100%;
+        max-width: 100%;
+
+        height: 100vh;
+        height: 100dvh;
+
+        max-height: 100vh;
+        max-height: 100dvh;
+
+        min-height: 0;
+        padding: 22px 15px;
+
+        border-radius: 0;
+        overflow-y: auto;
+    }
+}
