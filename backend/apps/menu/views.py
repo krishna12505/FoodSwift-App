@@ -1,5 +1,5 @@
 
-from django.db.models import Q
+from django.db.models import Q, Sum
 
 from rest_framework import generics
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -104,3 +104,90 @@ class OwnerMenuDetailView(generics.RetrieveUpdateDestroyAPIView):
             restaurant__is_active=True,
             restaurant__verification_status="approved",
         ).select_related("restaurant")
+
+
+class RecommendedMenuItemsView(generics.ListAPIView):
+    """
+    Return personalized recommendations for customers
+    and popular food items for guests.
+    """
+
+    serializer_class = MenuItemSerializer
+    permission_classes = [AllowAny]
+
+    def get_queryset(self):
+        from apps.orders.models import OrderItem
+
+        # Only recommend available food from approved restaurants.
+        base_queryset = MenuItem.objects.filter(
+            is_available=True,
+            restaurant__is_active=True,
+            restaurant__verification_status="approved",
+        ).select_related("restaurant")
+
+        # Rank food using quantities from delivered orders.
+        popular_queryset = (
+            base_queryset
+            .annotate(
+                recommendation_popularity=Sum(
+                    "order_items__quantity",
+                    filter=Q(
+                        order_items__order__status="delivered"
+                    ),
+                )
+            )
+            .order_by(
+                "-recommendation_popularity",
+                "-created_at",
+            )
+        )
+
+        user = self.request.user
+
+        # Guests and non-customer accounts get popular dishes.
+        if (
+            not user.is_authenticated
+            or getattr(user, "role", None) != "customer"
+        ):
+            return popular_queryset[:8]
+
+        # Get this customer's delivered order history.
+        order_history = OrderItem.objects.filter(
+            order__customer=user,
+            order__status="delivered",
+        )
+
+        # Identify the customer's most frequently ordered categories.
+        preferred_categories = list(
+            order_history
+            .values("menu_item__category")
+            .annotate(total_quantity=Sum("quantity"))
+            .order_by("-total_quantity")
+            .values_list("menu_item__category", flat=True)
+        )
+
+        # Recommend dishes from those preferred categories.
+        if not preferred_categories:
+            return popular_queryset[:8]
+
+        personalized_items = popular_queryset.filter(
+            category__in=preferred_categories
+        )
+
+        recommendations = list(personalized_items[:8])
+
+        # Fill remaining positions with other popular dishes.
+        if len(recommendations) < 8:
+            selected_ids = [
+                item.id for item in recommendations
+            ]
+
+            remaining_items = popular_queryset.exclude(
+                id__in=selected_ids
+            )
+
+            recommendations.extend(
+                list(remaining_items[:8 - len(recommendations)])
+            )
+
+        return recommendations

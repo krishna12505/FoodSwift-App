@@ -1,6 +1,6 @@
 from django.urls import path
 
-from .views import (RestaurantMenuListView,OwnerMenuListCreateView,OwnerMenuDetailView,)
+from .views import (RestaurantMenuListView,OwnerMenuListCreateView,OwnerMenuDetailView,RecommendedMenuItemsView)
 
 urlpatterns = [
     # Public customer menu
@@ -21,5 +21,12 @@ urlpatterns = [
         "manage/<int:pk>/",
         OwnerMenuDetailView.as_view(),
         name="owner-menu-detail",
+    ),
+
+    # Customer food recommendations
+    path(
+        "recommendations/",
+        RecommendedMenuItemsView.as_view(),
+        name="menu-recommendations",
     ),
 ]

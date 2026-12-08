@@ -73,6 +73,10 @@ function CustomerHome({ openLogin }) {
     const [loadingRestaurants, setLoadingRestaurants] = useState(true);
     const [restaurantError, setRestaurantError] = useState("");
 
+    const [recommendedItems, setRecommendedItems] = useState([]);
+    const [loadingRecommendations, setLoadingRecommendations] = useState(true);
+    const [recommendationError, setRecommendationError] = useState("");
+
     const navigate = useNavigate();
     const categorySliderRef = useRef(null);
 
@@ -107,6 +111,88 @@ function CustomerHome({ openLogin }) {
             setSearch(transcript.trim());
         }
     }, [transcript]);
+
+
+
+    // Fetch food recommendations.
+    // Refresh automatically when authentication changes.
+    useEffect(() => {
+        let controller;
+
+        const fetchRecommendations = async () => {
+            controller?.abort();
+            controller = new AbortController();
+
+            try {
+                setLoadingRecommendations(true);
+                setRecommendationError("");
+
+                const accessToken = localStorage.getItem("accessToken");
+
+                const response = await fetch(
+                    `${API_BASE_URL}/menu/recommendations/`,
+                    {
+                        signal: controller.signal,
+                        headers: accessToken
+                            ? {
+                                  Authorization: `Bearer ${accessToken}`,
+                              }
+                            : {},
+                    }
+                );
+
+                if (!response.ok) {
+                    throw new Error(
+                        "Unable to load recommendations."
+                    );
+                }
+
+                const data = await response.json();
+
+                setRecommendedItems(
+                    Array.isArray(data)
+                        ? data
+                        : data.results || []
+                );
+            } catch (error) {
+                if (error.name !== "AbortError") {
+                    console.error(
+                        "Recommendation error:",
+                        error
+                    );
+
+                    setRecommendationError(
+                        "Unable to load recommendations. Please try again."
+                    );
+                }
+            } finally {
+                if (!controller.signal.aborted) {
+                    setLoadingRecommendations(false);
+                }
+            }
+        };
+
+        fetchRecommendations();
+
+        const handleAuthChange = () => {
+            fetchRecommendations();
+        };
+
+        window.addEventListener(
+            "foodswift-auth-changed",
+            handleAuthChange
+        );
+
+        return () => {
+            controller?.abort();
+
+            window.removeEventListener(
+                "foodswift-auth-changed",
+                handleAuthChange
+            );
+        };
+    }, []);
+
 
     // Fetch restaurants from Django REST API.
     useEffect(() => {
@@ -526,6 +612,124 @@ function CustomerHome({ openLogin }) {
                     ))}
                 </div>
             </section>
+
+
+            {/* PERSONALIZED FOOD RECOMMENDATIONS */}
+            {!search.trim() && (
+                <section className="recommendation-section">
+                    <div className="recommendation-heading">
+                        <div>
+                            <span className="section-kicker">
+                                HANDPICKED FOR YOU
+                            </span>
+
+                            <h2>Recommended for You</h2>
+
+                            <p>
+                                Discover delicious dishes selected
+                                for your taste.
+                            </p>
+                        </div>
+                    </div>
+
+                    {loadingRecommendations && (
+                        <div className="recommendation-loading">
+                            <div className="recommendation-skeleton" />
+                            <div className="recommendation-skeleton" />
+                            <div className="recommendation-skeleton" />
+                        </div>
+                    )}
+
+                    {!loadingRecommendations &&
+                        recommendationError && (
+                            <p className="restaurant-error">
+                                {recommendationError}
+                            </p>
+                        )}
+
+                    {!loadingRecommendations &&
+                        !recommendationError &&
+                        recommendedItems.length === 0 && (
+                            <p className="restaurant-message">
+                                No recommendations available right now.
+                            </p>
+                        )}
+
+                    {!loadingRecommendations &&
+                        !recommendationError &&
+                        recommendedItems.length > 0 && (
+                            <div className="recommendation-grid">
+                                {recommendedItems.map((item) => (
+                                    <article
+                                        className="recommendation-card"
+                                        key={item.id}
+                                    >
+                                        <div className="recommendation-image-wrap">
+                                            <img
+                                                src={
+                                                    item.image ||
+                                                    "/images/restaurant-placeholder.jpg"
+                                                }
+                                                alt={item.name}
+                                                loading="lazy"
+                                                onError={(event) => {
+                                                    event.currentTarget.onerror = null;
+                                                    event.currentTarget.src =
+                                                        "/images/restaurant-placeholder.jpg";
+                                                }}
+                                            />
+
+                                            <span
+                                                className={`food-type-indicator ${
+                                                    item.food_type === "veg"
+                                                        ? "veg"
+                                                        : "non-veg"
+                                                }`}
+                                            >
+                                                {item.food_type === "veg"
+                                                    ? "VEG"
+                                                    : "NON-VEG"}
+                                            </span>
+                                        </div>
+
+                                        <div className="recommendation-content">
+                                            <h3>{item.name}</h3>
+
+                                            <p className="recommendation-restaurant">
+                                                {item.restaurant_name}
+                                            </p>
+
+                                            <p className="recommendation-category">
+                                                {item.category}
+                                            </p>
+
+                                            <div className="recommendation-meta">
+                                                <strong>
+                                                    ₹{item.price}
+                                                </strong>
+
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        navigate(
+                                                            `/menu?restaurant=${item.restaurant}`
+                                                        )
+                                                    }
+                                                >
+                                                    View Menu
+                                                    <span aria-hidden="true">
+                                                        →
+                                                    </span>
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </article>
+                                ))}
+                            </div>
+                        )}
+                </section>
+            )}
+
 
             {/* FOOD SEARCH RESULTS */}
             {search.trim() && (
