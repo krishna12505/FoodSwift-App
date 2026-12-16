@@ -700,3 +700,126 @@
         overflow-y: auto;
     }
 }
+
+
+/* =========================================
+   RESTAURANT APPLICATION SUCCESS
+========================================= */
+
+.registration-success {
+    margin: 20px 0;
+    padding: 18px;
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    border-radius: 10px;
+    color: #166534;
+    font-size: 14px;
+    line-height: 1.7;
+}
+
+/* =========================================
+   REGISTRATION SUCCESS BUTTONS
+========================================= */
+
+.login-right .login-submit {
+    width: 100%;
+    min-height: 46px;
+    margin-top: 14px;
+    border: none;
+    border-radius: 8px;
+    background: #f97316;
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s ease,
+                transform 0.2s ease;
+}
+
+.login-right .login-submit:hover {
+    background: #ea580c;
+    transform: translateY(-1px);
+}
+
+.login-right .login-submit:active {
+    transform: translateY(0);
+}
+
+/* =========================================
+   REGISTER ANOTHER RESTAURANT
+========================================= */
+
+.login-right .register-text {
+    margin-top: 22px;
+    text-align: center;
+    color: #64748b;
+    font-size: 13px;
+    line-height: 1.7;
+}
+
+.login-right .register-text button {
+    display: inline-block;
+    padding: 4px 2px;
+    border: none;
+    background: transparent;
+    color: #ea580c;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    text-decoration: none;
+    transition: color 0.2s ease;
+}
+
+.login-right .register-text button:hover {
+    color: #c2410c;
+    text-decoration: underline;
+}
+
+/* =========================================
+   APPLICATION SUCCESS HEADING
+========================================= */
+
+.login-right h1 {
+    color: #172033;
+    line-height: 1.3;
+}
+
+.login-right .modal-subtitle {
+    color: #64748b;
+    line-height: 1.6;
+}
+
+/* =========================================
+   REGISTRATION ERROR
+========================================= */
+
+.registration-error {
+    margin: 12px 0;
+    padding: 12px 14px;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    border-radius: 8px;
+    color: #b91c1c;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+/* =========================================
+   MOBILE RESPONSIVENESS
+========================================= */
+
+@media (max-width: 600px) {
+    .login-right .registration-success {
+        padding: 14px;
+        font-size: 13px;
+    }
+
+    .login-right .login-submit {
+        min-height: 44px;
+        font-size: 14px;
+    }
+
+    .login-right .register-text {
+        font-size: 12px;
+    }
+}

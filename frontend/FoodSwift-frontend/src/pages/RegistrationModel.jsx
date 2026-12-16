@@ -8,7 +8,9 @@ import RegistrationForm from "../components/RegistrationForm";
 import EmailOTPVerification from "../components/EmailOTPVerification";
 import RestaurantOnboardingWizard from "../components/RestaurantOnboardingWizard";
 
-const ONBOARDING_TOKEN_KEY = "foodswift_restaurant_onboarding_token";
+const ONBOARDING_TOKEN_KEY =
+  "foodswift_restaurant_onboarding_token";
+
 const APPLICATION_SUBMITTED_KEY =
   "foodswift_restaurant_application_submitted";
 
@@ -35,21 +37,25 @@ function RegistrationModel({ closeRegister, openLogin }) {
   const [registration, setRegistration] = useState(null);
   const [success, setSuccess] = useState(false);
 
-  // Restore an unfinished restaurant application if the modal is reopened.
+  // Restore an unfinished restaurant onboarding session.
   const [onboardingToken, setOnboardingToken] = useState(
     () => localStorage.getItem(ONBOARDING_TOKEN_KEY) || ""
   );
 
-  const [applicationSubmitted, setApplicationSubmitted] = useState(
-    () =>
-      localStorage.getItem(APPLICATION_SUBMITTED_KEY) === "true"
-  );
+  // Restore the previous submission confirmation.
+  const [applicationSubmitted, setApplicationSubmitted] =
+    useState(
+      () =>
+        localStorage.getItem(APPLICATION_SUBMITTED_KEY) === "true"
+    );
 
   const [onboardingError, setOnboardingError] = useState("");
 
+  // Start registration after the initial registration form succeeds.
   const handleRegistrationStarted = (data) => {
     setRegistration(data);
     setOnboardingError("");
+    setSuccess(false);
   };
 
   // Called after successful email OTP verification.
@@ -64,7 +70,10 @@ function RegistrationModel({ closeRegister, openLogin }) {
         return;
       }
 
+      // Store the new restaurant owner's onboarding token.
       localStorage.setItem(ONBOARDING_TOKEN_KEY, token);
+
+      // Remove the previous application confirmation.
       localStorage.removeItem(APPLICATION_SUBMITTED_KEY);
 
       setOnboardingToken(token);
@@ -72,31 +81,52 @@ function RegistrationModel({ closeRegister, openLogin }) {
       setRegistration(null);
       setOnboardingError("");
 
-      // Do not log in the restaurant owner here.
+      // Restaurant owners must not automatically log in.
       return;
     }
 
-    // Keep the existing Customer and Delivery Partner flows.
+    // Preserve existing customer and delivery registration flows.
     setSuccess(true);
   };
 
-  // Called after the restaurant application is successfully submitted.
+  // Called after successful restaurant application submission.
   const handleApplicationSubmitted = () => {
+    // Remove the completed onboarding session.
     localStorage.removeItem(ONBOARDING_TOKEN_KEY);
+
+    // Preserve the submission confirmation across modal reopening.
     localStorage.setItem(APPLICATION_SUBMITTED_KEY, "true");
 
     setOnboardingToken("");
     setApplicationSubmitted(true);
     setRegistration(null);
+    setSelectedRole(null);
     setOnboardingError("");
+  };
+
+  // Start a completely new registration after a previous submission.
+  const handleStartNewRegistration = () => {
+    // Clear only the frontend submission confirmation.
+    // The previous application remains safely in the database.
+    localStorage.removeItem(APPLICATION_SUBMITTED_KEY);
+
+    setApplicationSubmitted(false);
+    setSelectedRole(null);
+    setRegistration(null);
+    setSuccess(false);
+    setOnboardingError("");
+  };
+
+  // Close the registration modal without deleting unfinished sessions.
+  const handleClose = () => {
+    closeRegister();
   };
 
   const currentRole = selectedRole
     ? registrationRoles[selectedRole]
     : null;
 
-  // Show the onboarding wizard after restaurant email verification.
-  // The token allows the owner to resume an unfinished application.
+  // Show the wizard when an unfinished onboarding token exists.
   if (onboardingToken) {
     return (
       <div className="modal-overlay">
@@ -107,13 +137,14 @@ function RegistrationModel({ closeRegister, openLogin }) {
           <button
             type="button"
             className="close-button"
-            onClick={closeRegister}
+            onClick={handleClose}
             aria-label="Close restaurant onboarding"
           >
             ×
           </button>
 
           <RestaurantOnboardingWizard
+            key={onboardingToken}
             token={onboardingToken}
             onSubmitted={handleApplicationSubmitted}
           />
@@ -125,7 +156,7 @@ function RegistrationModel({ closeRegister, openLogin }) {
   return (
     <div
       className="modal-overlay"
-      onClick={closeRegister}
+      onClick={handleClose}
     >
       <div
         className="login-modal registration-modal"
@@ -134,7 +165,7 @@ function RegistrationModel({ closeRegister, openLogin }) {
         <button
           type="button"
           className="close-button"
-          onClick={closeRegister}
+          onClick={handleClose}
           aria-label="Close registration"
         >
           ×
@@ -159,6 +190,8 @@ function RegistrationModel({ closeRegister, openLogin }) {
 
         {/* RIGHT REGISTRATION PANEL */}
         <div className="login-right">
+
+          {/* RESTAURANT APPLICATION SUBMITTED */}
           {applicationSubmitted ? (
             <>
               <h1>Application Submitted!</h1>
@@ -178,10 +211,20 @@ function RegistrationModel({ closeRegister, openLogin }) {
               <button
                 type="button"
                 className="login-submit"
-                onClick={closeRegister}
+                onClick={handleClose}
               >
                 Close
               </button>
+
+              <p className="register-text">
+                Registering another restaurant?{" "}
+                <button
+                  type="button"
+                  onClick={handleStartNewRegistration}
+                >
+                  Register Another Restaurant
+                </button>
+              </p>
             </>
           ) : success ? (
             <>
@@ -253,7 +296,11 @@ function RegistrationModel({ closeRegister, openLogin }) {
               <p className="register-text">
                 <button
                   type="button"
-                  onClick={() => setSelectedRole(null)}
+                  onClick={() => {
+                    setSelectedRole(null);
+                    setRegistration(null);
+                    setOnboardingError("");
+                  }}
                 >
                   Back to account types
                 </button>

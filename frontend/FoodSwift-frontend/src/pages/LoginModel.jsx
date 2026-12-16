@@ -749,3 +749,4 @@ function LoginModel({ closeLogin, openRegister }) {
 }
 
 export default LoginModel;
+
