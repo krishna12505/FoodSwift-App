@@ -90,8 +90,14 @@ INSTALLED_APPS = [
 
 ]
 
+# Log slow API requests in Render logs for performance diagnosis.
+SLOW_REQUEST_THRESHOLD_MS = int(
+    os.getenv("SLOW_REQUEST_THRESHOLD_MS", "500")
+)
+
 MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",
+    "config.middleware.RequestTimingMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -156,6 +162,10 @@ DATABASES = {
         "HOST": os.getenv("DB_HOST", "127.0.0.1"),
         "PORT": os.getenv("DB_PORT", "3306"),
         "OPTIONS": DB_OPTIONS,
+        # Reuse healthy connections to reduce repeated TLS/database handshakes.
+        # Set DB_CONN_MAX_AGE=0 to disable persistent connections if required.
+        "CONN_MAX_AGE": int(os.getenv("DB_CONN_MAX_AGE", "60")),
+        "CONN_HEALTH_CHECKS": True,
     }
 }
 # Password validation
