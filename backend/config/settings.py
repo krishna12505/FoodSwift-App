@@ -35,6 +35,16 @@ if not SECRET_KEY:
 
 DEBUG = os.getenv("DJANGO_DEBUG", "True").strip().lower() == "true"
 
+
+DELIVERY_PARTNER_ENCRYPTION_KEY = os.getenv(
+    "DELIVERY_PARTNER_ENCRYPTION_KEY"
+)
+
+FRONTEND_URL = os.getenv(
+    "FRONTEND_URL",
+    "http://localhost:5173",
+)
+
 # =========================================
 # PRODUCTION HTTPS SECURITY (RENDER)
 # =========================================
@@ -156,6 +166,7 @@ DATABASES = {
         "HOST": os.getenv("DB_HOST", "127.0.0.1"),
         "PORT": os.getenv("DB_PORT", "3306"),
         "OPTIONS": DB_OPTIONS,
+        "CONN_MAX_AGE": 60,
     }
 }
 # Password validation
