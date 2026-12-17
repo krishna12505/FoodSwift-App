@@ -1,3 +1,5 @@
+import re
+from django.utils.dateparse import parse_date
 import hashlib
 import secrets
 from datetime import timedelta
@@ -40,6 +42,8 @@ from .models import (
     Designation,
     StaffProfile,
     RegistrationDraft,
+    DeliveryPartnerOnboardingDraft,
+    DeliveryPartnerProfile,
 )
 
 from .serializers import (
@@ -69,6 +73,805 @@ from .permissions import (
 )
 
 Account = get_user_model()
+
+
+# ==========================================
+# DELIVERY PARTNER ONBOARDING HELPERS
+# ==========================================
+
+DELIVERY_PROFILE_FIELDS = {
+    "date_of_birth",
+    "gender",
+    "emergency_contact",
+    "address_line",
+    "landmark",
+    "city",
+    "state",
+    "postal_code",
+    "account_holder_name",
+    "bank_name",
+    "ifsc_code",
+}
+
+SENSITIVE_APPLICATION_KEYS = {
+    "pan",
+    "pannumber",
+    "panencrypted",
+    "accountnumber",
+    "bankaccountnumber",
+    "bankaccountnumberencrypted",
+}
+
+def get_delivery_onboarding_draft(request):
+    """
+    Authenticate an onboarding request using the raw token
+    supplied in X-Onboarding-Token.
+
+    Only the SHA-256 hash is stored in the database.
+    """
+
+    token = request.headers.get("X-Onboarding-Token", "").strip()
+
+    if not token:
+        return None, Response(
+            {"message": "Onboarding access token is required."},
+            status=status.HTTP_401_UNAUTHORIZED,
+        )
+
+    token_hash = hashlib.sha256(
+        token.encode("utf-8")
+    ).hexdigest()
+
+    try:
+        draft = DeliveryPartnerOnboardingDraft.objects.select_related(
+            "account"
+        ).get(access_token_hash=token_hash)
+
+    except DeliveryPartnerOnboardingDraft.DoesNotExist:
+        return None, Response(
+            {"message": "Invalid onboarding access token."},
+            status=status.HTTP_401_UNAUTHORIZED,
+        )
+
+    if draft.expires_at <= timezone.now():
+        return None, Response(
+            {"message": "Your onboarding session has expired. Please contact support."},
+            status=status.HTTP_410_GONE,
+        )
+
+    if draft.status not in [
+        DeliveryPartnerOnboardingDraft.Status.IN_PROGRESS,
+        DeliveryPartnerOnboardingDraft.Status.NEEDS_INFO,
+    ]:
+        return None, Response(
+            {"message": "This application can no longer be edited."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    return draft, None
+
+
+def contains_sensitive_application_key(data):
+    """
+    Detect sensitive fields regardless of capitalization,
+    underscores, hyphens, or spaces, including nested data.
+    """
+
+    if isinstance(data, dict):
+        for key, value in data.items():
+            normalized_key = re.sub(
+                r"[^a-z0-9]",
+                "",
+                str(key).lower(),
+            )
+
+            if normalized_key in SENSITIVE_APPLICATION_KEYS:
+                return True
+
+            if contains_sensitive_application_key(value):
+                return True
+
+    elif isinstance(data, list):
+        return any(
+            contains_sensitive_application_key(item)
+            for item in data
+        )
+
+    return False
+
+def serialize_delivery_partner_profile(profile):
+    """
+    Return safe profile information.
+    Never return decrypted PAN or bank account numbers.
+    """
+
+    return {
+        "date_of_birth": (
+            profile.date_of_birth.isoformat()
+            if profile.date_of_birth else None
+        ),
+        "gender": profile.gender,
+        "emergency_contact": profile.emergency_contact,
+        "address_line": profile.address_line,
+        "landmark": profile.landmark,
+        "city": profile.city,
+        "state": profile.state,
+        "postal_code": profile.postal_code,
+        "pan_masked": (
+            profile.get_masked_pan()
+            if profile.pan_encrypted else ""
+        ),
+        "account_holder_name": profile.account_holder_name,
+        "bank_name": profile.bank_name,
+        "bank_account_number_masked": (
+            profile.get_masked_bank_account_number()
+            if profile.bank_account_number_encrypted else ""
+        ),
+        "ifsc_code": profile.ifsc_code,
+    }
+
+
+class DeliveryPartnerProfileView(APIView):
+    """
+    Authenticated profile API for approved delivery partners.
+
+    Partners can update personal and address information.
+    Sensitive identity, banking, email, and approval information
+    cannot be changed through this endpoint.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    ACCOUNT_FIELDS = {
+        "name": 100,
+        "phone": 15,
+    }
+
+    PROFILE_FIELDS = {
+        "date_of_birth": None,
+        "gender": 20,
+        "emergency_contact": 15,
+        "address_line": 255,
+        "landmark": 255,
+        "city": 100,
+        "state": 100,
+        "postal_code": 10,
+    }
+
+    def check_delivery_partner(self, request):
+        user = request.user
+
+        if user.role != Account.Role.DELIVERY_PARTNER:
+            return Response(
+                {"error": "Only delivery partners can access this profile."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        if (
+            not user.is_active
+            or user.delivery_partner_status
+            != Account.DeliveryPartnerStatus.APPROVED
+        ):
+            return Response(
+                {"error": "Your delivery partner account is not approved or active."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        return None
+
+    def get_profile_response(self, user):
+        profile, _ = DeliveryPartnerProfile.objects.get_or_create(
+            account=user
+        )
+
+        try:
+            draft = user.delivery_partner_onboarding
+        except DeliveryPartnerOnboardingDraft.DoesNotExist:
+            draft = None
+
+        return {
+            "account": {
+                "id": user.id,
+                "name": user.name,
+                "email": user.email,
+                "phone": user.phone,
+                "is_active": user.is_active,
+                "delivery_partner_status": user.delivery_partner_status,
+            },
+            "profile": serialize_delivery_partner_profile(profile),
+            "application": {
+                "status": draft.status if draft else None,
+                "current_step": draft.current_step if draft else None,
+                "submitted_at": (
+                    draft.submitted_at.isoformat()
+                    if draft and draft.submitted_at
+                    else None
+                ),
+            },
+        }
+
+    def get(self, request):
+        access_error = self.check_delivery_partner(request)
+
+        if access_error:
+            return access_error
+
+        return Response(
+            self.get_profile_response(request.user),
+            status=status.HTTP_200_OK,
+        )
+
+    def patch(self, request):
+        access_error = self.check_delivery_partner(request)
+
+        if access_error:
+            return access_error
+
+        if not hasattr(request.data, "keys"):
+            return Response(
+                {"error": "Invalid profile data."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        allowed_fields = (
+            set(self.ACCOUNT_FIELDS)
+            | set(self.PROFILE_FIELDS)
+        )
+
+        submitted_fields = set(request.data.keys())
+        invalid_fields = submitted_fields - allowed_fields
+
+        if invalid_fields:
+            return Response(
+                {
+                    "error": "Some fields cannot be updated.",
+                    "fields": sorted(invalid_fields),
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        user = request.user
+
+        profile, _ = DeliveryPartnerProfile.objects.get_or_create(
+            account=user
+        )
+
+        account_changed = False
+        profile_changed = False
+
+        # Update permitted Account fields.
+        for field, max_length in self.ACCOUNT_FIELDS.items():
+            if field not in request.data:
+                continue
+
+            value = request.data[field]
+
+            if value is None:
+                value = ""
+
+            if not isinstance(value, str):
+                return Response(
+                    {"error": f"{field} must be a string."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            value = value.strip()
+
+            if len(value) > max_length:
+                return Response(
+                    {"error": f"{field} cannot exceed {max_length} characters."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            if field == "name" and not value:
+                return Response(
+                    {"error": "Name cannot be empty."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            setattr(user, field, value)
+            account_changed = True
+
+        # Update permitted DeliveryPartnerProfile fields.
+        for field, max_length in self.PROFILE_FIELDS.items():
+            if field not in request.data:
+                continue
+
+            value = request.data[field]
+
+            if field == "date_of_birth":
+                if value in ("", None):
+                    parsed_date = None
+                elif isinstance(value, str):
+                    parsed_date = parse_date(value.strip())
+
+                    if parsed_date is None:
+                        return Response(
+                            {
+                                "error": (
+                                    "Date of birth must use YYYY-MM-DD format."
+                                )
+                            },
+                            status=status.HTTP_400_BAD_REQUEST,
+                        )
+                else:
+                    return Response(
+                        {"error": "Invalid date of birth."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+                if parsed_date and parsed_date > timezone.localdate():
+                    return Response(
+                        {"error": "Date of birth cannot be in the future."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+                value = parsed_date
+
+            else:
+                if value is None:
+                    value = ""
+
+                if not isinstance(value, str):
+                    return Response(
+                        {"error": f"{field} must be a string."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+                value = value.strip()
+
+                if max_length and len(value) > max_length:
+                    return Response(
+                        {
+                            "error": (
+                                f"{field} cannot exceed "
+                                f"{max_length} characters."
+                            )
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+            setattr(profile, field, value)
+            profile_changed = True
+
+        with transaction.atomic():
+
+            if account_changed:
+                user.save(
+                    update_fields=[
+                        field
+                        for field in self.ACCOUNT_FIELDS
+                        if field in request.data
+                    ]
+                )
+
+            if profile_changed:
+                profile.save()
+
+        return Response(
+            {
+                "message": "Delivery partner profile updated successfully.",
+                **self.get_profile_response(user),
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+# ==========================================
+# DELIVERY PARTNER ONBOARDING DRAFT API
+# ==========================================
+
+class DeliveryPartnerOnboardingDraftView(APIView):
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get(self, request):
+
+        draft, error_response = get_delivery_onboarding_draft(request)
+
+        if error_response:
+            return error_response
+
+        profile, _ = DeliveryPartnerProfile.objects.get_or_create(
+            account=draft.account
+        )
+
+        return Response(
+            {
+                "message": "Onboarding draft retrieved successfully.",
+                "status": draft.status,
+                "current_step": draft.current_step,
+                "application_data": draft.application_data or {},
+                "profile": serialize_delivery_partner_profile(profile),
+                "expires_at": draft.expires_at,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    def patch(self, request):
+
+        draft, error_response = get_delivery_onboarding_draft(request)
+
+        if error_response:
+            return error_response
+
+        application_data = request.data.get("application_data", {})
+        profile_data = request.data.get("profile", {})
+        current_step = request.data.get("current_step")
+
+        if not isinstance(application_data, dict):
+            return Response(
+                {"message": "application_data must be an object."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not isinstance(profile_data, dict):
+            return Response(
+                {"message": "profile must be an object."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if contains_sensitive_application_key(application_data):
+            return Response(
+                {
+                    "message": (
+                        "PAN and bank account information must be "
+                        "sent through the profile object."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        allowed_profile_fields = DELIVERY_PROFILE_FIELDS | {
+            "pan",
+            "bank_account_number",
+        }
+
+        unknown_fields = set(profile_data.keys()) - allowed_profile_fields
+
+        if unknown_fields:
+            return Response(
+                {
+                    "message": "Unknown profile fields.",
+                    "fields": sorted(unknown_fields),
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if current_step is not None:
+            if not isinstance(current_step, str) or not current_step.strip():
+                return Response(
+                    {"message": "current_step must be a non-empty string."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            if len(current_step) > 50:
+                return Response(
+                    {"message": "current_step cannot exceed 50 characters."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        pan = profile_data.get("pan")
+        bank_account_number = profile_data.get("bank_account_number")
+        ifsc_code = profile_data.get("ifsc_code")
+
+        if pan is not None and str(pan).strip():
+            pan = str(pan).strip().upper()
+
+            if not re.fullmatch(r"[A-Z]{5}[0-9]{4}[A-Z]", pan):
+                return Response(
+                    {"message": "Enter a valid 10-character Indian PAN."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        if bank_account_number is not None and str(bank_account_number).strip():
+            bank_account_number = str(bank_account_number).strip()
+
+            if not re.fullmatch(r"[0-9]{9,18}", bank_account_number):
+                return Response(
+                    {
+                        "message": (
+                            "Bank account number must contain "
+                            "9 to 18 digits."
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        if ifsc_code is not None and str(ifsc_code).strip():
+            ifsc_code = str(ifsc_code).strip().upper()
+
+            if not re.fullmatch(r"[A-Z]{4}0[A-Z0-9]{6}", ifsc_code):
+                return Response(
+                    {"message": "Enter a valid 11-character IFSC code."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        try:
+            with transaction.atomic():
+
+                draft = (
+                    DeliveryPartnerOnboardingDraft.objects
+                    .select_for_update()
+                    .get(pk=draft.pk)
+                )
+
+                # Recheck status and expiry after acquiring the lock.
+                if draft.expires_at <= timezone.now():
+                    return Response(
+                        {"message": "Your onboarding session has expired."},
+                        status=status.HTTP_410_GONE,
+                    )
+
+                if draft.status not in [
+                    DeliveryPartnerOnboardingDraft.Status.IN_PROGRESS,
+                    DeliveryPartnerOnboardingDraft.Status.NEEDS_INFO,
+                ]:
+                    return Response(
+                        {"message": "This application can no longer be edited."},
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
+
+                profile, _ = DeliveryPartnerProfile.objects.get_or_create(
+                    account=draft.account
+                )
+
+                # Update non-sensitive application data.
+                updated_application_data = dict(
+                    draft.application_data or {}
+                )
+
+                updated_application_data.update(application_data)
+
+                draft.application_data = updated_application_data
+
+                # Update ordinary profile fields.
+                for field in DELIVERY_PROFILE_FIELDS:
+                    if field in profile_data:
+                        value = profile_data[field]
+
+                        if field == "date_of_birth":
+                            if value:
+                                parsed_date = parse_date(str(value))
+
+                                if not parsed_date:
+                                    return Response(
+                                        {
+                                            "message": (
+                                                "Enter date_of_birth "
+                                                "in YYYY-MM-DD format."
+                                            )
+                                        },
+                                        status=status.HTTP_400_BAD_REQUEST,
+                                    )
+
+                                if parsed_date > timezone.localdate():
+                                    return Response(
+                                        {
+                                            "message": "Date of birth cannot be in the future."
+                                        },
+                                        status=status.HTTP_400_BAD_REQUEST,
+                                    )
+
+                                value = parsed_date
+                            else:
+                                value = None
+
+                        elif isinstance(value, str):
+                            value = value.strip()
+
+                        setattr(profile, field, value)
+
+                # Encrypt sensitive values before saving.
+                if pan:
+                    profile.set_pan(pan)
+
+                if bank_account_number:
+                    profile.set_bank_account_number(
+                        bank_account_number
+                    )
+
+                if ifsc_code:
+                    profile.ifsc_code = ifsc_code
+
+                profile.save()
+
+                if current_step is not None:
+                    draft.current_step = current_step.strip()
+
+                draft.save(
+                    update_fields=[
+                        "application_data",
+                        "current_step",
+                        "updated_at",
+                    ]
+                )
+
+        except (TypeError, ValueError) as error:
+            return Response(
+                {"message": str(error)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response(
+            {
+                "message": "Onboarding progress saved successfully.",
+                "status": draft.status,
+                "current_step": draft.current_step,
+                "application_data": draft.application_data,
+                "profile": serialize_delivery_partner_profile(profile),
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+# ==========================================
+# DELIVERY PARTNER APPLICATION SUBMISSION
+# ==========================================
+
+class DeliveryPartnerOnboardingSubmitView(APIView):
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+
+        draft, error_response = get_delivery_onboarding_draft(request)
+
+        if error_response:
+            return error_response
+
+        try:
+            with transaction.atomic():
+
+                draft = (
+                    DeliveryPartnerOnboardingDraft.objects
+                    .select_for_update()
+                    .get(pk=draft.pk)
+                )
+
+                if draft.expires_at <= timezone.now():
+                    return Response(
+                        {"message": "Your onboarding session has expired."},
+                        status=status.HTTP_410_GONE,
+                    )
+
+                if draft.status not in [
+                    DeliveryPartnerOnboardingDraft.Status.IN_PROGRESS,
+                    DeliveryPartnerOnboardingDraft.Status.NEEDS_INFO,
+                ]:
+                    return Response(
+                        {"message": "This application cannot be submitted."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+                try:
+                    profile = draft.account.delivery_partner_profile
+
+                except DeliveryPartnerProfile.DoesNotExist:
+                    return Response(
+                        {
+                            "message": (
+                                "Please complete your delivery partner profile."
+                            )
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+                required_fields = {
+                    "address_line": profile.address_line,
+                    "city": profile.city,
+                    "state": profile.state,
+                    "postal_code": profile.postal_code,
+                    "PAN": profile.pan_encrypted,
+                    "account_holder_name": profile.account_holder_name,
+                    "bank_name": profile.bank_name,
+                    "bank account number": (
+                        profile.bank_account_number_encrypted
+                    ),
+                    "IFSC code": profile.ifsc_code,
+                }
+
+                missing_fields = [
+                    field
+                    for field, value in required_fields.items()
+                    if not value or not str(value).strip()
+                ]
+
+                if missing_fields:
+                    return Response(
+                        {
+                            "message": (
+                                "Please complete all required details "
+                                "before submitting."
+                            ),
+                            "missing_fields": missing_fields,
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+                # Revalidate stored PAN and IFSC formats.
+                try:
+                    pan = profile.get_pan()
+                    bank_account_number = (
+                        profile.get_bank_account_number()
+                    )
+
+                except ValueError:
+                    return Response(
+                        {
+                            "message": (
+                                "Unable to verify your encrypted details. "
+                                "Please contact support."
+                            )
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+                if not re.fullmatch(
+                    r"[A-Z]{5}[0-9]{4}[A-Z]",
+                    pan,
+                ):
+                    return Response(
+                        {"message": "Stored PAN details are invalid."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+                if not re.fullmatch(
+                    r"[0-9]{9,18}",
+                    bank_account_number,
+                ):
+                    return Response(
+                        {
+                            "message": (
+                                "Stored bank account details are invalid."
+                            )
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+                if not re.fullmatch(
+                    r"[A-Z]{4}0[A-Z0-9]{6}",
+                    profile.ifsc_code,
+                ):
+                    return Response(
+                        {"message": "Stored IFSC details are invalid."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+                draft.status = (
+                    DeliveryPartnerOnboardingDraft.Status.SUBMITTED
+                )
+                draft.submitted_at = timezone.now()
+                draft.current_step = "submitted"
+
+                draft.save(
+                    update_fields=[
+                        "status",
+                        "submitted_at",
+                        "current_step",
+                        "updated_at",
+                    ]
+                )
+
+        except DeliveryPartnerOnboardingDraft.DoesNotExist:
+            return Response(
+                {"message": "Onboarding application not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        return Response(
+            {
+                "message": (
+                    "Your delivery partner application has been submitted "
+                    "successfully. It is awaiting Super Admin review."
+                ),
+                "status": draft.status,
+                "submitted_at": draft.submitted_at,
+            },
+            status=status.HTTP_200_OK,
+        )
 
 
 # ==========================================
@@ -323,6 +1126,7 @@ class EmailOTPResendView(APIView):
 # ==========================================
 
 
+
 class EmailOTPVerifyView(APIView):
 
     permission_classes = [AllowAny]
@@ -340,10 +1144,7 @@ class EmailOTPVerifyView(APIView):
         submitted_otp = serializer.validated_data["otp"]
 
         onboarding_token = None
-        account_id = None
-        account_name = None
-        account_email = None
-        account_role = None
+        account = None
 
         try:
 
@@ -411,7 +1212,12 @@ class EmailOTPVerifyView(APIView):
                     registration.role == Account.Role.RESTAURANT_OWNER
                 )
 
-                # Restaurant owners remain inactive until approval.
+                is_delivery_partner = (
+                    registration.role == Account.Role.DELIVERY_PARTNER
+                )
+
+                # Both restaurant owners and new delivery partners
+                # remain inactive until Super Admin approval.
                 account = Account(
                     username=registration.email,
                     name=registration.name,
@@ -419,12 +1225,19 @@ class EmailOTPVerifyView(APIView):
                     phone=registration.phone,
                     role=registration.role,
                     password=registration.password_hash,
-                    is_active=not is_restaurant_owner,
+                    is_active=not (
+                        is_restaurant_owner or is_delivery_partner
+                    ),
                 )
+
+                if is_delivery_partner:
+                    account.delivery_partner_status = (
+                        Account.DeliveryPartnerStatus.PENDING
+                    )
 
                 account.save()
 
-                # Create private onboarding access for restaurant owners.
+                # Existing restaurant-owner onboarding remains unchanged.
                 if is_restaurant_owner:
 
                     onboarding_token = secrets.token_urlsafe(32)
@@ -442,10 +1255,25 @@ class EmailOTPVerifyView(APIView):
                         expires_at=timezone.now() + timedelta(days=30),
                     )
 
-                account_id = account.id
-                account_name = account.name
-                account_email = account.email
-                account_role = account.role
+                # Create delivery-partner onboarding access.
+                if is_delivery_partner:
+
+                    onboarding_token = secrets.token_urlsafe(32)
+
+                    token_hash = hashlib.sha256(
+                        onboarding_token.encode("utf-8")
+                    ).hexdigest()
+
+                    DeliveryPartnerOnboardingDraft.objects.create(
+                        account=account,
+                        application_data={},
+                        access_token_hash=token_hash,
+                        current_step="personal_details",
+                        status=(
+                            DeliveryPartnerOnboardingDraft.Status.IN_PROGRESS
+                        ),
+                        expires_at=timezone.now() + timedelta(days=30),
+                    )
 
                 registration.delete()
 
@@ -470,9 +1298,10 @@ class EmailOTPVerifyView(APIView):
                 status=status.HTTP_409_CONFLICT,
             )
 
-        # Send the existing welcome email to customers and delivery partners.
-        # Restaurant owners receive a separate onboarding message later.
-        if account_role != Account.Role.RESTAURANT_OWNER:
+        # Preserve the existing customer welcome email.
+        # Restaurant owners and delivery partners receive
+        # their respective onboarding messages in their workflows.
+        if account.role == Account.Role.CUSTOMER:
 
             try:
                 send_welcome_email(account)
@@ -480,7 +1309,7 @@ class EmailOTPVerifyView(APIView):
             except Exception as error:
                 print("Welcome email failed:", str(error))
 
-        if account_role == Account.Role.RESTAURANT_OWNER:
+        if account.role == Account.Role.RESTAURANT_OWNER:
 
             return Response(
                 {
@@ -490,10 +1319,34 @@ class EmailOTPVerifyView(APIView):
                         "Your account will become active after Super Admin approval."
                     ),
                     "user": {
-                        "id": account_id,
-                        "name": account_name,
-                        "email": account_email,
-                        "role": account_role,
+                        "id": account.id,
+                        "name": account.name,
+                        "email": account.email,
+                        "role": account.role,
+                    },
+                    "onboarding": {
+                        "token": onboarding_token,
+                        "status": "in_progress",
+                        "expires_in_days": 30,
+                    },
+                },
+                status=status.HTTP_201_CREATED,
+            )
+
+        if account.role == Account.Role.DELIVERY_PARTNER:
+
+            return Response(
+                {
+                    "message": (
+                        "Email verified successfully. "
+                        "Please complete your delivery partner application. "
+                        "Your account will become active after Super Admin approval."
+                    ),
+                    "user": {
+                        "id": account.id,
+                        "name": account.name,
+                        "email": account.email,
+                        "role": account.role,
                     },
                     "onboarding": {
                         "token": onboarding_token,
@@ -510,14 +1363,15 @@ class EmailOTPVerifyView(APIView):
                     "Email verified and account created successfully."
                 ),
                 "user": {
-                    "id": account_id,
-                    "name": account_name,
-                    "email": account_email,
-                    "role": account_role,
+                    "id": account.id,
+                    "name": account.name,
+                    "email": account.email,
+                    "role": account.role,
                 },
             },
             status=status.HTTP_201_CREATED,
         )
+
 
 
 # ==========================================
@@ -838,8 +1692,22 @@ class AdminDeliveryPartnersView(APIView):
             role=Account.Role.DELIVERY_PARTNER,
         ).order_by("-id")
 
-        partner_data = [
-            {
+        partner_data = []
+
+        for partner in partners:
+
+            try:
+                draft = partner.delivery_partner_onboarding
+            except DeliveryPartnerOnboardingDraft.DoesNotExist:
+                draft = None
+
+            try:
+                profile = partner.delivery_partner_profile
+            except DeliveryPartnerProfile.DoesNotExist:
+                profile = None
+
+            partner_data.append({
+                # Existing fields - preserve frontend compatibility.
                 "id": partner.id,
                 "name": partner.name,
                 "email": partner.email,
@@ -847,20 +1715,49 @@ class AdminDeliveryPartnersView(APIView):
                 "is_active": partner.is_active,
                 "delivery_partner_status": partner.delivery_partner_status,
                 "date_joined": partner.date_joined,
-            }
-            for partner in partners
-        ]
+
+                # Application review information.
+                "application_status": (
+                    draft.status if draft else "not_submitted"
+                ),
+                "current_step": (
+                    draft.current_step if draft else None
+                ),
+                "application_data": (
+                    draft.application_data or {} if draft else {}
+                ),
+                "profile": (
+                    serialize_delivery_partner_profile(profile)
+                    if profile else None
+                ),
+                "admin_notes": (
+                    draft.admin_notes if draft else ""
+                ),
+                "submitted_at": (
+                    draft.submitted_at if draft else None
+                ),
+                "application_expires_at": (
+                    draft.expires_at if draft else None
+                ),
+            })
 
         return Response(partner_data)
 
     def patch(self, request, pk):
 
-        new_status = request.data.get("delivery_partner_status")
+        new_status = request.data.get(
+            "delivery_partner_status"
+        )
+
+        admin_notes = request.data.get(
+            "admin_notes", ""
+        )
 
         allowed_statuses = [
             Account.DeliveryPartnerStatus.PENDING,
             Account.DeliveryPartnerStatus.APPROVED,
             Account.DeliveryPartnerStatus.REJECTED,
+            "needs_info",
         ]
 
         if new_status not in allowed_statuses:
@@ -868,7 +1765,29 @@ class AdminDeliveryPartnersView(APIView):
             return Response(
                 {
                     "message": (
-                        "Invalid status. Choose pending, approved, or rejected."
+                        "Invalid status. Choose pending, approved, "
+                        "rejected, or needs_info."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not isinstance(admin_notes, str):
+
+            return Response(
+                {
+                    "message": "admin_notes must be a string."
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if new_status == "needs_info" and not admin_notes.strip():
+
+            return Response(
+                {
+                    "message": (
+                        "Please provide details about the additional "
+                        "information required."
                     )
                 },
                 status=status.HTTP_400_BAD_REQUEST,
@@ -876,37 +1795,225 @@ class AdminDeliveryPartnersView(APIView):
 
         try:
 
-            partner = Account.objects.get(
-                pk=pk,
-                role=Account.Role.DELIVERY_PARTNER,
+            with transaction.atomic():
+
+                try:
+                    partner = (
+                        Account.objects
+                        .select_for_update()
+                        .get(
+                            pk=pk,
+                            role=Account.Role.DELIVERY_PARTNER,
+                        )
+                    )
+
+                except Account.DoesNotExist:
+
+                    return Response(
+                        {
+                            "message": "Delivery partner not found."
+                        },
+                        status=status.HTTP_404_NOT_FOUND,
+                    )
+
+                draft = (
+                    DeliveryPartnerOnboardingDraft.objects
+                    .select_for_update()
+                    .filter(account=partner)
+                    .first()
+                )
+
+                # New applicants must submit their application
+                # before approval or rejection.
+                #
+                # Legacy delivery partner accounts without an
+                # onboarding draft remain manageable.
+                if (
+                    draft
+                    and new_status in [
+                        Account.DeliveryPartnerStatus.APPROVED,
+                        Account.DeliveryPartnerStatus.REJECTED,
+                    ]
+                    and draft.status !=
+                    DeliveryPartnerOnboardingDraft.Status.SUBMITTED
+                ):
+
+                    return Response(
+                        {
+                            "message": (
+                                "This application must be submitted "
+                                "before it can be approved or rejected."
+                            ),
+                            "application_status": draft.status,
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+                if new_status == "needs_info" and not draft:
+
+                    return Response(
+                        {
+                            "message": (
+                                "No onboarding application was found "
+                                "for this delivery partner."
+                            )
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+                # Update account and application states.
+                if new_status == Account.DeliveryPartnerStatus.APPROVED:
+
+                    partner.delivery_partner_status = (
+                        Account.DeliveryPartnerStatus.APPROVED
+                    )
+                    partner.is_active = True
+
+                    if draft:
+                        draft.status = (
+                            DeliveryPartnerOnboardingDraft.Status.APPROVED
+                        )
+                        draft.admin_notes = admin_notes.strip()
+
+                elif new_status == Account.DeliveryPartnerStatus.REJECTED:
+
+                    partner.delivery_partner_status = (
+                        Account.DeliveryPartnerStatus.REJECTED
+                    )
+                    partner.is_active = False
+
+                    if draft:
+                        draft.status = (
+                            DeliveryPartnerOnboardingDraft.Status.REJECTED
+                        )
+                        draft.admin_notes = admin_notes.strip()
+
+                else:
+
+                    # Both pending and needs_info keep the account
+                    # inactive until the application is approved.
+                    partner.delivery_partner_status = (
+                        Account.DeliveryPartnerStatus.PENDING
+                    )
+                    partner.is_active = False
+
+                    if draft:
+                        draft.status = (
+                            DeliveryPartnerOnboardingDraft.Status.NEEDS_INFO
+                        )
+                        draft.admin_notes = admin_notes.strip()
+
+                partner.save(
+                    update_fields=[
+                        "delivery_partner_status",
+                        "is_active",
+                    ]
+                )
+
+                if draft:
+                    draft.save(
+                        update_fields=[
+                            "status",
+                            "admin_notes",
+                            "updated_at",
+                        ]
+                    )
+
+                partner_data = {
+                    "id": partner.id,
+                    "name": partner.name,
+                    "email": partner.email,
+                    "is_active": partner.is_active,
+                    "delivery_partner_status": (
+                        partner.delivery_partner_status
+                    ),
+                    "application_status": (
+                        draft.status if draft else "not_submitted"
+                    ),
+                }
+
+        except Exception:
+            # Unexpected database errors should not be reported
+            # as successful status changes.
+            raise
+
+        # Send notification after the database transaction succeeds.
+        email_subject = "FoodSwift Delivery Partner Application Update"
+
+        if new_status == Account.DeliveryPartnerStatus.APPROVED:
+
+            email_message = (
+                f"Hello {partner.name or partner.email},\n\n"
+                "Your FoodSwift delivery partner application has "
+                "been approved.\n\n"
+                "You can now log in to your delivery partner account.\n\n"
+                "Thank you,\nFoodSwift Team"
             )
 
-        except Account.DoesNotExist:
+        elif new_status == Account.DeliveryPartnerStatus.REJECTED:
 
-            return Response(
-                {
-                    "message": "Delivery partner not found."
-                },
-                status=status.HTTP_404_NOT_FOUND,
+            email_message = (
+                f"Hello {partner.name or partner.email},\n\n"
+                "Unfortunately, your FoodSwift delivery partner "
+                "application has not been approved.\n\n"
+                f"Admin remarks: {admin_notes.strip() or 'Please contact support for more information.'}\n\n"
+                "Regards,\nFoodSwift Team"
             )
 
-        partner.delivery_partner_status = new_status
+        elif new_status == "needs_info":
 
-        partner.save(
-            update_fields=["delivery_partner_status"]
-        )
+            email_message = (
+                f"Hello {partner.name or partner.email},\n\n"
+                "Your FoodSwift delivery partner application requires "
+                "additional information.\n\n"
+                f"Required information:\n{admin_notes.strip()}\n\n"
+                "Please use your onboarding access to update and "
+                "resubmit your application.\n\n"
+                "FoodSwift Team"
+            )
+
+        else:
+
+            email_message = (
+                f"Hello {partner.name or partner.email},\n\n"
+                "Your FoodSwift delivery partner application has "
+                "been returned for further review.\n\n"
+                f"Admin remarks: {admin_notes.strip() or 'Please review your application.'}\n\n"
+                "FoodSwift Team"
+            )
+
+        notification_sent = True
+
+        try:
+
+            send_mail(
+                subject=email_subject,
+                message=email_message,
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                recipient_list=[partner.email],
+                fail_silently=False,
+            )
+
+        except Exception as error:
+
+            notification_sent = False
+            print(
+                "Delivery partner notification email failed:",
+                str(error),
+            )
 
         return Response(
             {
                 "message": (
                     f"Delivery partner status updated to {new_status}."
+                    if notification_sent
+                    else (
+                        "Delivery partner status was updated, "
+                        "but the notification email could not be sent."
+                    )
                 ),
-                "partner": {
-                    "id": partner.id,
-                    "name": partner.name,
-                    "email": partner.email,
-                    "delivery_partner_status": partner.delivery_partner_status,
-                },
+                "notification_sent": notification_sent,
+                "partner": partner_data,
             },
             status=status.HTTP_200_OK,
         )

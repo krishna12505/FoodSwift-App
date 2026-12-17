@@ -332,6 +332,7 @@ class EmailOTPVerifySerializer(serializers.Serializer):
 # LOGIN SERIALIZER
 # =========================================
 
+
 class LoginSerializer(serializers.Serializer):
 
     email = serializers.EmailField()
@@ -351,6 +352,20 @@ class LoginSerializer(serializers.Serializer):
             raise serializers.ValidationError({
                 "email": "No account found with this email."
             })
+
+        # Delivery partners must be explicitly approved.
+        if account.role == Account.Role.DELIVERY_PARTNER:
+
+            if (
+                account.delivery_partner_status
+                != Account.DeliveryPartnerStatus.APPROVED
+            ):
+                raise serializers.ValidationError({
+                    "email": (
+                        "Your delivery partner application is "
+                        "not approved yet. Please wait for Super Admin approval."
+                    )
+                })
 
         if not account.is_active:
             raise serializers.ValidationError({

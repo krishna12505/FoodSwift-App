@@ -295,6 +295,8 @@ export default function MyOrders() {
     ...DEFAULT_FILTERS,
   });
 
+  const [showFilters, setShowFilters] = useState(false);
+
   const updateFilter = (name, value) => {
     setFilters((previous) => ({
       ...previous,
@@ -314,6 +316,7 @@ export default function MyOrders() {
 
     setError("");
     setAppliedFilters({ ...filters });
+    setShowFilters(false);
   };
 
   const resetFilters = () => {
@@ -323,6 +326,10 @@ export default function MyOrders() {
     setAppliedFilters(defaultValues);
     setError("");
   };
+
+  const activeFilterCount = Object.keys(DEFAULT_FILTERS).filter(
+    (key) => filters[key] !== DEFAULT_FILTERS[key]
+  ).length;
 
   /* =========================================
      LOAD CUSTOMER ORDERS
@@ -1064,143 +1071,214 @@ export default function MyOrders() {
         </div>
       )}
 
+     
+
+      
       {/* =========================================
-          ORDER HISTORY FILTERS
+          ORDER HISTORY FILTER BUTTON
       ========================================= */}
 
-      <section className="order-history-filters">
-        <div className="order-filter-heading">
-          <div>
-            <h2>Filter Order History</h2>
-            <p>
-              Find your previous orders using the filters below.
-            </p>
-          </div>
-
-          <button
-            type="button"
-            className="orders-secondary-button"
-            onClick={resetFilters}
-          >
-            Reset Filters
-          </button>
+      <div className="order-filter-toolbar">
+        <div>
+          <h2>Your Order History</h2>
+          <p>Find and manage your previous orders.</p>
         </div>
 
-        <div className="order-filter-grid">
-          <div className="order-filter-field">
-            <label htmlFor="order-period">Order Period</label>
-
-            <select
-              id="order-period"
-              value={filters.period}
-              onChange={(e) =>
-                updateFilter("period", e.target.value)
-              }
+        <button
+          type="button"
+          className={`order-filter-toggle ${showFilters ? "is-open" : ""}`}
+          onClick={() => setShowFilters(true)}
+          aria-expanded={showFilters}
+          aria-haspopup="dialog"
+        >
+          <span className="order-filter-toggle-icon">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
             >
-              <option value="7days">Last 7 Days</option>
-              <option value="30days">Last 30 Days</option>
-              <option value="3months">Last 3 Months</option>
-            </select>
-          </div>
-
-          <div className="order-filter-field">
-            <label htmlFor="order-status">Order Status</label>
-
-            <select
-              id="order-status"
-              value={filters.status}
-              onChange={(e) =>
-                updateFilter("status", e.target.value)
-              }
-            >
-              <option value="">All Statuses</option>
-              <option value="placed">Order Placed</option>
-              <option value="confirmed">Confirmed</option>
-              <option value="preparing">Preparing</option>
-              <option value="ready">Ready for Pickup</option>
-              <option value="out_for_delivery">Out for Delivery</option>
-              <option value="delivered">Delivered</option>
-              <option value="cancelled">Cancelled</option>
-            </select>
-          </div>
-
-          <div className="order-filter-field">
-            <label htmlFor="payment-status">Payment Status</label>
-
-            <select
-              id="payment-status"
-              value={filters.payment_status}
-              onChange={(e) =>
-                updateFilter("payment_status", e.target.value)
-              }
-            >
-              <option value="">All Payment Statuses</option>
-              <option value="pending">Pending</option>
-              <option value="paid">Paid</option>
-              <option value="failed">Failed</option>
-              <option value="refunded">Refunded</option>
-            </select>
-          </div>
-
-          <div className="order-filter-field">
-            <label htmlFor="order-start-date">From Date</label>
-
-            <input
-              id="order-start-date"
-              type="date"
-              value={filters.start_date}
-              onChange={(e) =>
-                updateFilter("start_date", e.target.value)
-              }
-            />
-          </div>
-
-          <div className="order-filter-field">
-            <label htmlFor="order-end-date">To Date</label>
-
-            <input
-              id="order-end-date"
-              type="date"
-              value={filters.end_date}
-              onChange={(e) =>
-                updateFilter("end_date", e.target.value)
-              }
-            />
-          </div>
-
-          <div className="order-filter-field">
-            <label htmlFor="order-sort">Sort Orders</label>
-
-            <select
-              id="order-sort"
-              value={filters.sort}
-              onChange={(e) =>
-                updateFilter("sort", e.target.value)
-              }
-            >
-              <option value="newest">Newest First</option>
-              <option value="oldest">Oldest First</option>
-              <option value="highest_amount">Highest Amount</option>
-              <option value="lowest_amount">Lowest Amount</option>
-            </select>
-          </div>
-        </div>
-
-        <div className="order-filter-footer">
-          <span>
-            Showing order history within the last three months.
+              <path d="M4 7h16M7 12h10M10 17h4" />
+            </svg>
           </span>
 
-          <button
-            type="button"
-            className="orders-primary-button"
-            onClick={applyFilters}
-            disabled={refreshing}
+          <span>Filter & Sort</span>
+
+          {activeFilterCount > 0 && (
+            <span className="order-filter-count">
+              {activeFilterCount}
+            </span>
+          )}
+        </button>
+      </div>
+
+      {/* =========================================
+          FILTER MODAL / PANEL
+      ========================================= */}
+
+      {showFilters && (
+        <div
+          className="order-filter-overlay"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setShowFilters(false);
+            }
+          }}
+        >
+          <section
+            className="order-history-filters"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="order-filter-title"
           >
-            Apply Filters
-          </button>
+            <div className="order-filter-heading">
+              <div>
+                <span className="order-filter-eyebrow">
+                  FOODSWIFT PREFERENCES
+                </span>
+
+                <h2 id="order-filter-title">Filter Orders</h2>
+
+                <p>
+                  Customize your search to find a specific order.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                className="order-filter-close"
+                onClick={() => setShowFilters(false)}
+                aria-label="Close filters"
+              >
+                &times;
+              </button>
+            </div>
+
+            <div className="order-filter-grid">
+              <div className="order-filter-field">
+                <label htmlFor="order-period">Order Period</label>
+
+                <select
+                  id="order-period"
+                  value={filters.period}
+                  onChange={(e) =>
+                    updateFilter("period", e.target.value)
+                  }
+                >
+                  <option value="7days">Last 7 Days</option>
+                  <option value="30days">Last 30 Days</option>
+                  <option value="3months">Last 3 Months</option>
+                </select>
+              </div>
+
+              <div className="order-filter-field">
+                <label htmlFor="order-status">Order Status</label>
+
+                <select
+                  id="order-status"
+                  value={filters.status}
+                  onChange={(e) =>
+                    updateFilter("status", e.target.value)
+                  }
+                >
+                  <option value="">All Statuses</option>
+                  <option value="placed">Order Placed</option>
+                  <option value="confirmed">Confirmed</option>
+                  <option value="preparing">Preparing</option>
+                  <option value="ready">Ready for Pickup</option>
+                  <option value="out_for_delivery">Out for Delivery</option>
+                  <option value="delivered">Delivered</option>
+                  <option value="cancelled">Cancelled</option>
+                </select>
+              </div>
+
+              <div className="order-filter-field">
+                <label htmlFor="payment-status">Payment Status</label>
+
+                <select
+                  id="payment-status"
+                  value={filters.payment_status}
+                  onChange={(e) =>
+                    updateFilter("payment_status", e.target.value)
+                  }
+                >
+                  <option value="">All Payment Statuses</option>
+                  <option value="pending">Pending</option>
+                  <option value="paid">Paid</option>
+                  <option value="failed">Failed</option>
+                  <option value="refunded">Refunded</option>
+                </select>
+              </div>
+
+              <div className="order-filter-field">
+                <label htmlFor="order-start-date">From Date</label>
+
+                <input
+                  id="order-start-date"
+                  type="date"
+                  value={filters.start_date}
+                  onChange={(e) =>
+                    updateFilter("start_date", e.target.value)
+                  }
+                />
+              </div>
+
+              <div className="order-filter-field">
+                <label htmlFor="order-end-date">To Date</label>
+
+                <input
+                  id="order-end-date"
+                  type="date"
+                  value={filters.end_date}
+                  onChange={(e) =>
+                    updateFilter("end_date", e.target.value)
+                  }
+                />
+              </div>
+
+              <div className="order-filter-field">
+                <label htmlFor="order-sort">Sort Orders</label>
+
+                <select
+                  id="order-sort"
+                  value={filters.sort}
+                  onChange={(e) =>
+                    updateFilter("sort", e.target.value)
+                  }
+                >
+                  <option value="newest">Newest First</option>
+                  <option value="oldest">Oldest First</option>
+                  <option value="highest_amount">Highest Amount</option>
+                  <option value="lowest_amount">Lowest Amount</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="order-filter-footer">
+              <button
+                type="button"
+                className="order-filter-reset"
+                onClick={resetFilters}
+              >
+                Reset All
+              </button>
+
+              <button
+                type="button"
+                className="orders-primary-button"
+                onClick={applyFilters}
+                disabled={refreshing}
+              >
+                Apply Filters
+              </button>
+            </div>
+          </section>
         </div>
-      </section>
+      )}
+
 
       {/* =========================================
           ORDER LIST
@@ -1208,8 +1286,8 @@ export default function MyOrders() {
 
       <div className="orders-list">
         <div className="orders-list-heading">
-          <h2>Your Order History</h2>
-          <span>{orders.length} Orders</span>
+          <h2>Orders</h2>
+          <span>{orders.length} Orders Found</span>
         </div>
 
         {orders.length === 0 ? (

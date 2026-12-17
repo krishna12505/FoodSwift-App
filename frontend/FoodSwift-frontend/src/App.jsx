@@ -34,6 +34,7 @@ import HelpSupport from "./pages/HelpSupport";
 // Partner Dashboards
 import RestaurantOwnerDashboard from "./pages/RestaurantOwnerDashboard";
 import DeliveryPartnerDashboard from "./pages/DeliveryPartnerDashboard";
+import DeliveryPartnerProfile from "./pages/DeliveryPartnerProfile";
 
 // Admin
 import AdminDashboard from "./pages/AdminDashboard";
@@ -300,6 +301,14 @@ function AppContent() {
           }
         />
 
+        <Route
+          path="/delivery-partner/profile"
+          element={
+            <ProtectedRoute allowedRole="delivery_partner">
+              <DeliveryPartnerProfile />
+            </ProtectedRoute>
+          }
+        />
         {/* =================================
             ADMIN DASHBOARD
         ================================= */}

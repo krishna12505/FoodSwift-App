@@ -1,5 +1,7 @@
+
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+
 import API_BASE_URL from "../config/api";
 import "./DeliveryPartnerDashboard.css";
 
@@ -7,11 +9,9 @@ const API_URL = API_BASE_URL;
 
 const STATUS_LABELS = {
   placed: "Order Placed",
-  assigned: "Assigned",
   confirmed: "Confirmed",
   preparing: "Preparing",
   ready: "Ready for Pickup",
-  picked_up: "Picked Up",
   out_for_delivery: "Out for Delivery",
   delivered: "Delivered",
   cancelled: "Cancelled",
@@ -25,13 +25,15 @@ const GPS_SHARING_STATUSES = [
 ];
 
 const ACTIVE_ORDER_STATUSES = [
-  "assigned",
   "confirmed",
   "preparing",
   "ready",
-  "picked_up",
   "out_for_delivery",
 ];
+
+/* =========================================
+   API HELPERS
+========================================= */
 
 async function fetchAPI(endpoint, token, options = {}) {
   const response = await fetch(`${API_URL}${endpoint}`, {
@@ -55,6 +57,7 @@ async function fetchAPI(endpoint, token, options = {}) {
 
   if (!response.ok) {
     const detail = data?.detail || data?.message;
+
     const validationErrors =
       data && typeof data === "object" && !detail
         ? Object.values(data).flat().join(" ")
@@ -74,6 +77,10 @@ function getList(data) {
   if (Array.isArray(data?.data)) return data.data;
   return [];
 }
+
+/* =========================================
+   FORMATTING HELPERS
+========================================= */
 
 function getStatus(order) {
   return String(order.status || "unknown").toLowerCase();
@@ -148,13 +155,6 @@ function getStatusAction(order) {
   if (status === "ready") {
     return {
       nextStatus: "out_for_delivery",
-      label: "Pick Up Order",
-    };
-  }
-
-  if (status === "picked_up") {
-    return {
-      nextStatus: "out_for_delivery",
       label: "Start Delivery",
     };
   }
@@ -177,6 +177,7 @@ function readCoordinates(source) {
   if (!source || typeof source !== "object") return null;
 
   const latitude = source.latitude ?? source.lat;
+
   const longitude =
     source.longitude ??
     source.lng ??
@@ -206,7 +207,10 @@ function readCoordinates(source) {
     return null;
   }
 
-  return { latitude: lat, longitude: lng };
+  return {
+    latitude: lat,
+    longitude: lng,
+  };
 }
 
 function coordinateText(location) {
@@ -242,18 +246,21 @@ function getCustomerCoordinates(order) {
 
   for (const candidate of candidates) {
     const coordinates = readCoordinates(candidate);
+
     if (coordinates) return coordinates;
   }
 
   // These fields represent the customer's destination.
-  // Never use delivery_latitude / delivery_longitude here:
+  // Do not use delivery_latitude / delivery_longitude here:
   // those fields represent the delivery partner's GPS location.
+
   return readCoordinates({
     latitude:
       order.customer_latitude ??
       order.address_latitude ??
       order.dropoff_latitude ??
       order.delivery_address_latitude,
+
     longitude:
       order.customer_longitude ??
       order.address_longitude ??
@@ -348,9 +355,7 @@ function createEmbeddedDestinationUrl(destination) {
 function LiveDeliveryMap({ order, currentLocation }) {
   const status = getStatus(order);
 
-  const isOutForDelivery =
-    status === "out_for_delivery" ||
-    status === "picked_up";
+  const isOutForDelivery = status === "out_for_delivery";
 
   const restaurantName = getRestaurantName(order);
   const restaurantAddress = getRestaurantAddress(order);
@@ -369,6 +374,7 @@ function LiveDeliveryMap({ order, currentLocation }) {
 
   // Before pickup: restaurant is the destination.
   // After pickup: customer is the destination.
+
   const destination = isOutForDelivery
     ? customerDestination
     : restaurantDestination;
@@ -462,14 +468,7 @@ function LiveDeliveryMap({ order, currentLocation }) {
 
       {destinationAvailable ? (
         <>
-          <div
-            style={{
-              fontSize: "13px",
-              fontWeight: 700,
-              marginBottom: "8px",
-              color: "#334155",
-            }}
-          >
+          <div className="delivery-map-route-label">
             {routeAvailable
               ? `Route: Your location → ${destinationName}`
               : `Map destination: ${destinationName}`}
@@ -536,11 +535,78 @@ function LiveDeliveryMap({ order, currentLocation }) {
       </div>
 
       {!currentLocation && destinationAvailable && (
-        <p style={{ fontSize: "12px", color: "#64748b", marginBottom: 0 }}>
+        <p className="delivery-map-gps-note">
           Google Maps navigation will use your device location when available.
         </p>
       )}
     </section>
+  );
+}
+
+/* =========================================
+   MOBILE BOTTOM NAVIGATION
+========================================= */
+
+function MobileBottomNavigation({
+  activeSection,
+  onNavigate,
+}) {
+  const navigationItems = [
+    {
+      id: "home",
+      label: "Home",
+      icon: "⌂",
+      target: "delivery-home",
+    },
+    {
+      id: "orders",
+      label: "Orders",
+      icon: "▤",
+      target: "delivery-orders",
+    },
+    {
+      id: "earnings",
+      label: "Earnings",
+      icon: "₹",
+      target: "delivery-earnings",
+    },
+    {
+      id: "profile",
+      label: "Profile",
+      icon: "●",
+      target: null,
+    },
+  ];
+
+  return (
+    <nav
+      className="delivery-mobile-nav"
+      aria-label="Delivery partner navigation"
+    >
+      {navigationItems.map((item) => (
+        <button
+          key={item.id}
+          type="button"
+          className={
+            activeSection === item.id
+              ? "delivery-mobile-nav-item active"
+              : "delivery-mobile-nav-item"
+          }
+          onClick={() => onNavigate(item)}
+          aria-current={
+            activeSection === item.id ? "page" : undefined
+          }
+        >
+          <span className="delivery-mobile-nav-icon" aria-hidden="true">
+            {item.icon}
+          </span>
+
+          <span className="delivery-mobile-nav-label">
+            {item.label}
+          </span>
+        </button>
+      ))}
+    </nav>
   );
 }
 
@@ -577,6 +643,8 @@ function DeliveryPartnerDashboard() {
   const [earningsError, setEarningsError] = useState("");
 
   const [activeTab, setActiveTab] = useState("all");
+  const [activeMobileSection, setActiveMobileSection] = useState("home");
+
   const [updatingOrderId, setUpdatingOrderId] = useState(null);
   const [actionError, setActionError] = useState("");
   const [actionMessage, setActionMessage] = useState("");
@@ -588,15 +656,43 @@ function DeliveryPartnerDashboard() {
     message: "Location sharing starts when you have an active order.",
   });
 
-  // Watch GPS for all active orders, including restaurant pickup.
+  /* =========================================
+     MOBILE NAVIGATION
+  ========================================= */
+
+  const handleMobileNavigation = useCallback(
+    (item) => {
+      if (item.id === "profile") {
+        navigate("/delivery-partner/profile");
+        return;
+      }
+
+      setActiveMobileSection(item.id);
+
+      const target = document.getElementById(item.target);
+
+      if (target) {
+        target.scrollIntoView({
+          behavior: "smooth",
+          block: "start",
+        });
+      }
+    },
+    [navigate]
+  );
+
+  /* =========================================
+     ACTIVE ORDER IDENTIFIERS
+  ========================================= */
+
   const activeOrderIds = orders
-    .filter((order) => ACTIVE_ORDER_STATUSES.includes(getStatus(order)))
+    .filter((order) =>
+      ACTIVE_ORDER_STATUSES.includes(getStatus(order))
+    )
     .map((order) => order.id)
     .filter(Boolean)
     .join(",");
 
-  // Share GPS with customers during both pickup and delivery stages.
-  // These are actual backend order statuses.
   const locationSharingOrderIds = orders
     .filter((order) =>
       GPS_SHARING_STATUSES.includes(getStatus(order))
@@ -604,6 +700,10 @@ function DeliveryPartnerDashboard() {
     .map((order) => order.id)
     .filter(Boolean)
     .join(",");
+
+  /* =========================================
+     LOAD ORDERS
+  ========================================= */
 
   const loadOrders = useCallback(async (showLoader = true) => {
     const token = localStorage.getItem("accessToken");
@@ -615,10 +715,12 @@ function DeliveryPartnerDashboard() {
     }
 
     if (showLoader) setLoading(true);
+
     setError("");
 
     try {
       const data = await fetchAPI("/orders/delivery/", token);
+
       setOrders(getList(data));
 
       setUser(() => {
@@ -635,6 +737,10 @@ function DeliveryPartnerDashboard() {
     }
   }, []);
 
+  /* =========================================
+     LOAD EARNINGS
+  ========================================= */
+
   const loadEarnings = useCallback(async (showLoader = true) => {
     const token = localStorage.getItem("accessToken");
 
@@ -645,49 +751,79 @@ function DeliveryPartnerDashboard() {
     }
 
     if (showLoader) setEarningsLoading(true);
+
     setEarningsError("");
 
     try {
-      const data = await fetchAPI("/orders/delivery/earnings/", token);
+      const data = await fetchAPI(
+        "/orders/delivery/earnings/",
+        token
+      );
 
-      setEarnings(data?.summary || {});
+      setEarnings((previous) => ({
+        ...previous,
+        ...(data?.summary || {}),
+      }));
+
       setEarningsHistory(
         Array.isArray(data?.history) ? data.history : []
       );
     } catch (err) {
-      setEarningsError(err.message || "Unable to load earnings.");
+      setEarningsError(
+        err.message || "Unable to load earnings."
+      );
     } finally {
       setEarningsLoading(false);
     }
   }, []);
 
+  /* =========================================
+     REFRESH DASHBOARD
+  ========================================= */
+
   const refreshDashboard = useCallback(async () => {
-    await Promise.all([loadOrders(), loadEarnings()]);
+    await Promise.all([
+      loadOrders(),
+      loadEarnings(),
+    ]);
   }, [loadOrders, loadEarnings]);
+
+  /* =========================================
+     INITIAL AUTHENTICATION AND DATA LOAD
+  ========================================= */
 
   useEffect(() => {
     const token = localStorage.getItem("accessToken");
 
     if (!token) {
-      setError("No login token found. Please log in as a delivery partner.");
+      setError(
+        "No login token found. Please log in as a delivery partner."
+      );
+
       setLoading(false);
       setEarningsLoading(false);
       return;
     }
 
     if (!user) {
-      setError("Your saved user information is missing. Please log in again.");
+      setError(
+        "Your saved user information is missing. Please log in again."
+      );
+
       setLoading(false);
       setEarningsLoading(false);
       return;
     }
 
-    const role = String(user.role || "").trim().toLowerCase();
+    const role = String(user.role || "")
+      .trim()
+      .toLowerCase();
 
     if (role !== "delivery_partner") {
       setError(
         `Wrong account role: "${role || "missing"}". Please log in using a delivery partner account.`
       );
+
       setLoading(false);
       setEarningsLoading(false);
       return;
@@ -709,6 +845,7 @@ function DeliveryPartnerDashboard() {
       });
 
       setCurrentLocation(null);
+
       return undefined;
     }
 
@@ -741,10 +878,18 @@ function DeliveryPartnerDashboard() {
     const handlePosition = async (position) => {
       if (stopped) return;
 
-      const latitude = Number(position.coords.latitude.toFixed(7));
-      const longitude = Number(position.coords.longitude.toFixed(7));
+      const latitude = Number(
+        position.coords.latitude.toFixed(7)
+      );
 
-      const location = { latitude, longitude };
+      const longitude = Number(
+        position.coords.longitude.toFixed(7)
+      );
+
+      const location = {
+        latitude,
+        longitude,
+      };
 
       setCurrentLocation(location);
 
@@ -792,7 +937,8 @@ function DeliveryPartnerDashboard() {
         if (!stopped) {
           setGpsStatus({
             type: "error",
-            message: err.message || "Unable to send your GPS location.",
+            message:
+              err.message || "Unable to send your GPS location.",
           });
         }
       } finally {
@@ -872,7 +1018,9 @@ function DeliveryPartnerDashboard() {
         token,
         {
           method: "PATCH",
-          body: JSON.stringify({ status: nextStatus }),
+          body: JSON.stringify({
+            status: nextStatus,
+          }),
         }
       );
 
@@ -882,20 +1030,34 @@ function DeliveryPartnerDashboard() {
         )}".`
       );
 
-      await Promise.all([loadOrders(false), loadEarnings(false)]);
+      await Promise.all([
+        loadOrders(false),
+        loadEarnings(false),
+      ]);
     } catch (err) {
-      setActionError(err.message || "Unable to update this delivery.");
+      setActionError(
+        err.message || "Unable to update this delivery."
+      );
     } finally {
       setUpdatingOrderId(null);
     }
   }
 
+  /* =========================================
+     LOGOUT
+  ========================================= */
+
   function logout() {
     localStorage.removeItem("accessToken");
     localStorage.removeItem("refreshToken");
     localStorage.removeItem("user");
+
     navigate("/");
   }
+
+  /* =========================================
+     DERIVED ORDER DATA
+  ========================================= */
 
   const activeOrders = orders.filter((order) =>
     ACTIVE_ORDER_STATUSES.includes(getStatus(order))
@@ -912,11 +1074,22 @@ function DeliveryPartnerDashboard() {
         ? completedOrders
         : orders;
 
+  /* =========================================
+     DASHBOARD UI
+  ========================================= */
+
   return (
     <main className="delivery-dashboard">
-      <header className="delivery-header">
+
+      {/* =====================================
+          HEADER
+      ===================================== */}
+
+      <header className="delivery-header" id="delivery-home">
+
         <div className="delivery-brand">
           <div className="delivery-brand-icon">F</div>
+
           <div>
             <h1>FoodSwift</h1>
             <p>Delivery Partner Portal</p>
@@ -924,14 +1097,28 @@ function DeliveryPartnerDashboard() {
         </div>
 
         <div className="delivery-account">
+
           <div className="delivery-avatar">
-            {(user?.name || "D").charAt(0).toUpperCase()}
+            {(user?.name || "D")
+              .charAt(0)
+              .toUpperCase()}
           </div>
 
           <div className="delivery-account-info">
-            <strong>{user?.name || "Delivery Partner"}</strong>
+            <strong>
+              {user?.name || "Delivery Partner"}
+            </strong>
+
             <span>Delivery Partner</span>
           </div>
+
+          <button
+            type="button"
+            className="delivery-profile-button"
+            onClick={() => navigate("/delivery-partner/profile")}
+          >
+            My Profile
+          </button>
 
           <button
             type="button"
@@ -940,14 +1127,28 @@ function DeliveryPartnerDashboard() {
           >
             Log out
           </button>
+
         </div>
       </header>
 
+      {/* =====================================
+          WELCOME SECTION
+      ===================================== */}
+
       <section className="delivery-welcome">
+
         <div>
-          <span className="delivery-eyebrow">PARTNER DASHBOARD</span>
-          <h2>Ready for your next delivery?</h2>
-          <p>Manage assigned orders, collect food, and complete deliveries.</p>
+          <span className="delivery-eyebrow">
+            PARTNER DASHBOARD
+          </span>
+
+          <h2>
+            Ready for your next delivery?
+          </h2>
+
+          <p>
+            Manage assigned orders, collect food, and complete deliveries.
+          </p>
         </div>
 
         <button
@@ -956,9 +1157,16 @@ function DeliveryPartnerDashboard() {
           onClick={refreshDashboard}
           disabled={loading || updatingOrderId !== null}
         >
-          {loading || earningsLoading ? "Refreshing..." : "↻ Refresh dashboard"}
+          {loading || earningsLoading
+            ? "Refreshing..."
+            : "↻ Refresh dashboard"}
         </button>
+
       </section>
+
+      {/* =====================================
+          GPS STATUS
+      ===================================== */}
 
       <section
         className={`delivery-gps-status gps-${gpsStatus.type}`}
@@ -978,36 +1186,65 @@ function DeliveryPartnerDashboard() {
         <p>{gpsStatus.message}</p>
       </section>
 
+      {/* =====================================
+          DASHBOARD STATISTICS
+      ===================================== */}
+
       <section className="delivery-stats">
+
         <article className="delivery-stat-card">
           <span className="delivery-stat-icon">▤</span>
+
           <p>Total assigned orders</p>
+
           <strong>{orders.length}</strong>
+
           <small>Orders visible to you</small>
         </article>
 
         <article className="delivery-stat-card">
           <span className="delivery-stat-icon">↗</span>
+
           <p>Active deliveries</p>
+
           <strong>{activeOrders.length}</strong>
+
           <small>Orders in progress</small>
         </article>
 
         <article className="delivery-stat-card">
           <span className="delivery-stat-icon">✓</span>
+
           <p>Completed deliveries</p>
+
           <strong>{completedOrders.length}</strong>
+
           <small>Successfully delivered</small>
         </article>
+
       </section>
 
-      {/* DELIVERY PARTNER EARNINGS */}
-      <section className="partner-earnings-section">
+      {/* =====================================
+          EARNINGS SECTION
+      ===================================== */}
+
+      <section
+        className="partner-earnings-section"
+        id="delivery-earnings"
+      >
+
         <div className="partner-earnings-heading">
+
           <div>
-            <span className="delivery-eyebrow">YOUR INCOME</span>
+            <span className="delivery-eyebrow">
+              YOUR INCOME
+            </span>
+
             <h2>My Earnings</h2>
-            <p>Track your delivery charges and payouts.</p>
+
+            <p>
+              Track your delivery charges and payouts.
+            </p>
           </div>
 
           <button
@@ -1016,101 +1253,134 @@ function DeliveryPartnerDashboard() {
             onClick={() => loadEarnings()}
             disabled={earningsLoading}
           >
-            {earningsLoading ? "Loading..." : "↻ Refresh earnings"}
+            {earningsLoading
+              ? "Loading..."
+              : "↻ Refresh earnings"}
           </button>
+
         </div>
 
         {earningsError && (
           <div className="delivery-message delivery-error">
             <p>{earningsError}</p>
-            <button type="button" onClick={() => loadEarnings()}>
+
+            <button
+              type="button"
+              onClick={() => loadEarnings()}
+            >
               Try again
             </button>
           </div>
         )}
 
         <div className="partner-earnings-grid">
+
           <article className="partner-earning-card partner-earning-primary">
             <span>Total earnings</span>
+
             <strong>
               {earningsLoading
                 ? "Loading..."
                 : formatCurrency(earnings.total_earnings)}
             </strong>
+
             <small>Your total delivery partner share</small>
           </article>
 
           <article className="partner-earning-card">
             <span>Today's earnings</span>
+
             <strong>
               {earningsLoading
                 ? "Loading..."
                 : formatCurrency(earnings.today_earnings)}
             </strong>
+
             <small>Earnings recorded today</small>
           </article>
 
           <article className="partner-earning-card">
             <span>This month's earnings</span>
+
             <strong>
               {earningsLoading
                 ? "Loading..."
                 : formatCurrency(earnings.monthly_earnings)}
             </strong>
+
             <small>Current month's earnings</small>
           </article>
 
           <article className="partner-earning-card">
             <span>Pending payout</span>
+
             <strong>
               {earningsLoading
                 ? "Loading..."
                 : formatCurrency(earnings.pending_earnings)}
             </strong>
+
             <small>Awaiting payout</small>
           </article>
 
           <article className="partner-earning-card">
             <span>Paid amount</span>
+
             <strong>
               {earningsLoading
                 ? "Loading..."
                 : formatCurrency(earnings.paid_earnings)}
             </strong>
+
             <small>Already marked as paid</small>
           </article>
 
           <article className="partner-earning-card">
             <span>Completed deliveries</span>
+
             <strong>
               {earningsLoading
                 ? "Loading..."
                 : earnings.completed_deliveries || 0}
             </strong>
+
             <small>Deliveries with earnings recorded</small>
           </article>
+
         </div>
+
+        {/* EARNINGS BREAKDOWN */}
 
         <div className="partner-earning-info">
           <strong>How your delivery earnings work</strong>
+
           <p>
             You receive 80% of the delivery fee, while FoodSwift receives
             20%. For example, on a ₹40 delivery fee, your earning is ₹32
             and FoodSwift's share is ₹8.
           </p>
+
           <small>
             Earnings are recorded after successful delivery. Pending earnings
             are not yet confirmed as paid.
           </small>
         </div>
 
+        {/* EARNINGS HISTORY */}
+
         <div className="partner-earning-history">
+
           <div className="partner-earning-history-heading">
+
             <div>
               <h3>Earnings History</h3>
               <p>Your completed delivery earnings</p>
             </div>
-            <span>{earningsHistory.length} records</span>
+
+            <span>
+              {earningsHistory.length} records
+            </span>
+
           </div>
 
           {earningsLoading ? (
@@ -1120,6 +1390,7 @@ function DeliveryPartnerDashboard() {
           ) : earningsHistory.length === 0 ? (
             <div className="partner-earning-empty">
               <h3>No earnings recorded yet</h3>
+
               <p>
                 Once you successfully deliver an assigned order, your
                 delivery earnings will appear here.
@@ -1127,7 +1398,9 @@ function DeliveryPartnerDashboard() {
             </div>
           ) : (
             <div className="partner-earning-table-wrapper">
+
               <table className="partner-earning-table">
+
                 <thead>
                   <tr>
                     <th>Order</th>
@@ -1143,14 +1416,29 @@ function DeliveryPartnerDashboard() {
                 <tbody>
                   {earningsHistory.map((earning) => (
                     <tr key={earning.id}>
+
                       <td>#{earning.order_id}</td>
-                      <td>{earning.restaurant_name || "Restaurant"}</td>
-                      <td>{formatCurrency(earning.delivery_fee)}</td>
+
+                      <td>
+                        {earning.restaurant_name || "Restaurant"}
+                      </td>
+
+                      <td>
+                        {formatCurrency(earning.delivery_fee)}
+                      </td>
+
                       <td className="partner-earning-amount">
                         {formatCurrency(earning.partner_earning)}
                       </td>
-                      <td>{formatCurrency(earning.foodswift_share)}</td>
-                      <td>{formatDate(earning.created_at)}</td>
+
+                      <td>
+                        {formatCurrency(earning.foodswift_share)}
+                      </td>
+
+                      <td>
+                        {formatDate(earning.created_at)}
+                      </td>
+
                       <td>
                         <span
                           className={`partner-payout-status ${
@@ -1164,24 +1452,45 @@ function DeliveryPartnerDashboard() {
                             : "Pending"}
                         </span>
                       </td>
+
                     </tr>
                   ))}
                 </tbody>
+
               </table>
             </div>
           )}
+
         </div>
       </section>
 
-      <section className="delivery-orders-section">
+      {/* =====================================
+          DELIVERIES SECTION
+      ===================================== */}
+
+      <section
+        className="delivery-orders-section"
+        id="delivery-orders"
+      >
+
         <div className="delivery-section-heading">
+
           <div>
             <h2>My Deliveries</h2>
-            <p>Orders assigned to your account</p>
+
+            <p>
+              Orders assigned to your account
+            </p>
           </div>
+
         </div>
 
-        <nav className="delivery-tabs">
+        {/* ORDER TABS */}
+
+        <nav
+          className="delivery-tabs"
+          aria-label="Filter deliveries"
+        >
           {[
             { id: "all", label: "All Orders" },
             { id: "active", label: "Active" },
@@ -1190,29 +1499,49 @@ function DeliveryPartnerDashboard() {
             <button
               type="button"
               key={tab.id}
-              className={activeTab === tab.id ? "selected" : ""}
+              className={
+                activeTab === tab.id ? "selected" : ""
+              }
               onClick={() => setActiveTab(tab.id)}
+              aria-pressed={activeTab === tab.id}
             >
               {tab.label}
             </button>
           ))}
         </nav>
 
+        {/* ACTION ERROR */}
+
         {actionError && (
-          <div className="delivery-message delivery-error" role="alert">
+          <div
+            className="delivery-message delivery-error"
+            role="alert"
+          >
             <h3>Action failed</h3>
+
             <p>{actionError}</p>
-            <button type="button" onClick={() => setActionError("")}>
+
+            <button
+              type="button"
+              onClick={() => setActionError("")}
+            >
               Dismiss
             </button>
           </div>
         )}
 
+        {/* ACTION SUCCESS */}
+
         {actionMessage && (
-          <div className="delivery-action-success" role="status">
+          <div
+            className="delivery-action-success"
+            role="status"
+          >
             {actionMessage}
           </div>
         )}
+
+        {/* ORDER LOADING */}
 
         {loading ? (
           <div className="delivery-message">
@@ -1221,15 +1550,24 @@ function DeliveryPartnerDashboard() {
           </div>
         ) : error ? (
           <div className="delivery-message delivery-error">
+
             <h3>Unable to load deliveries</h3>
+
             <p>{error}</p>
-            <button type="button" onClick={() => refreshDashboard()}>
+
+            <button
+              type="button"
+              onClick={() => refreshDashboard()}
+            >
               Try again
             </button>
+
           </div>
         ) : visibleOrders.length === 0 ? (
           <div className="delivery-message">
+
             <div className="delivery-empty-icon">▤</div>
+
             <h3>
               {activeTab === "completed"
                 ? "No completed deliveries yet"
@@ -1237,16 +1575,26 @@ function DeliveryPartnerDashboard() {
                   ? "No active deliveries"
                   : "No orders assigned yet"}
             </h3>
+
             <p>
               Orders assigned by a restaurant will appear here. Refresh to
               check for new assignments.
             </p>
-            <button type="button" onClick={() => loadOrders()}>
+
+            <button
+              type="button"
+              onClick={() => loadOrders()}
+            >
               Refresh orders
             </button>
+
           </div>
         ) : (
+
+          /* ORDER LIST */
+
           <div className="delivery-order-list">
+
             {visibleOrders.map((order) => {
               const status = getStatus(order);
               const action = getStatusAction(order);
@@ -1254,10 +1602,20 @@ function DeliveryPartnerDashboard() {
               const items = getOrderItems(order);
 
               return (
-                <article className="delivery-order-card" key={order.id}>
+                <article
+                  className="delivery-order-card"
+                  key={order.id}
+                >
+
+                  {/* ORDER HEADER */}
+
                   <div className="delivery-order-top">
+
                     <div>
-                      <span className="delivery-order-label">ORDER ID</span>
+                      <span className="delivery-order-label">
+                        ORDER ID
+                      </span>
+
                       <h3>#{order.id}</h3>
                     </div>
 
@@ -1269,9 +1627,13 @@ function DeliveryPartnerDashboard() {
                     >
                       {formatStatus(status)}
                     </span>
+
                   </div>
 
+                  {/* ORDER DETAILS */}
+
                   <div className="delivery-order-details">
+
                     <div>
                       <span>Restaurant</span>
                       <strong>{getRestaurantName(order)}</strong>
@@ -1284,9 +1646,14 @@ function DeliveryPartnerDashboard() {
 
                     <div>
                       <span>Order total</span>
-                      <strong>{formatCurrency(getOrderTotal(order))}</strong>
+                      <strong>
+                        {formatCurrency(getOrderTotal(order))}
+                      </strong>
                     </div>
+
                   </div>
+
+                  {/* DELIVERY ADDRESS */}
 
                   {order.delivery_address && (
                     <div className="delivery-address">
@@ -1295,12 +1662,16 @@ function DeliveryPartnerDashboard() {
                     </div>
                   )}
 
+                  {/* CUSTOMER PHONE */}
+
                   {order.customer_phone && (
                     <div className="delivery-address">
                       <span>Customer phone</span>
                       <p>{order.customer_phone}</p>
                     </div>
                   )}
+
+                  {/* ORDER ITEMS */}
 
                   {items.length > 0 && (
                     <div className="delivery-items">
@@ -1309,6 +1680,8 @@ function DeliveryPartnerDashboard() {
                     </div>
                   )}
 
+                  {/* LIVE DELIVERY MAP */}
+
                   {ACTIVE_ORDER_STATUSES.includes(status) && (
                     <LiveDeliveryMap
                       order={order}
@@ -1316,20 +1689,31 @@ function DeliveryPartnerDashboard() {
                     />
                   )}
 
+                  {/* ORDER ACTION */}
+
                   {action && (
                     <div className="delivery-order-actions">
+
                       <button
                         type="button"
                         className="delivery-action-button"
                         disabled={updatingOrderId !== null}
                         onClick={() =>
-                          updateOrderStatus(order, action.nextStatus)
+                          updateOrderStatus(
+                            order,
+                            action.nextStatus
+                          )
                         }
                       >
-                        {isUpdating ? "Updating..." : action.label}
+                        {isUpdating
+                          ? "Updating..."
+                          : action.label}
                       </button>
+
                     </div>
                   )}
+
+                  {/* COMPLETED STATUS */}
 
                   {status === "delivered" && (
                     <div className="delivery-completed-note">
@@ -1337,21 +1721,40 @@ function DeliveryPartnerDashboard() {
                     </div>
                   )}
 
+                  {/* CANCELLED STATUS */}
+
                   {status === "cancelled" && (
                     <div className="delivery-cancelled-note">
                       This order has been cancelled.
                     </div>
                   )}
+
                 </article>
               );
             })}
+
           </div>
         )}
+
       </section>
+
+      {/* =====================================
+          FOOTER
+      ===================================== */}
 
       <footer className="delivery-footer">
         FoodSwift Delivery Partner Portal
       </footer>
+
+      {/* =====================================
+          MOBILE BOTTOM NAVIGATION
+      ===================================== */}
+
+      <MobileBottomNavigation
+        activeSection={activeMobileSection}
+        onNavigate={handleMobileNavigation}
+      />
+
     </main>
   );
 }

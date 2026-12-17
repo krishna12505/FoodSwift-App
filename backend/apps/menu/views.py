@@ -106,17 +106,24 @@ class OwnerMenuDetailView(generics.RetrieveUpdateDestroyAPIView):
         ).select_related("restaurant")
 
 
+
 class RecommendedMenuItemsView(generics.ListAPIView):
     """
     Return personalized recommendations for customers
     and popular food items for guests.
+
+    Returns up to 10 unique food items.
     """
 
     serializer_class = MenuItemSerializer
     permission_classes = [AllowAny]
 
+    RECOMMENDATION_LIMIT = 10
+
     def get_queryset(self):
         from apps.orders.models import OrderItem
+
+        limit = self.RECOMMENDATION_LIMIT
 
         # Only recommend available food from approved restaurants.
         base_queryset = MenuItem.objects.filter(
@@ -139,6 +146,7 @@ class RecommendedMenuItemsView(generics.ListAPIView):
             .order_by(
                 "-recommendation_popularity",
                 "-created_at",
+                "id",
             )
         )
 
@@ -149,7 +157,7 @@ class RecommendedMenuItemsView(generics.ListAPIView):
             not user.is_authenticated
             or getattr(user, "role", None) != "customer"
         ):
-            return popular_queryset[:8]
+            return popular_queryset[:limit]
 
         # Get this customer's delivered order history.
         order_history = OrderItem.objects.filter(
@@ -166,18 +174,21 @@ class RecommendedMenuItemsView(generics.ListAPIView):
             .values_list("menu_item__category", flat=True)
         )
 
-        # Recommend dishes from those preferred categories.
+        # Customers without order history get popular dishes.
         if not preferred_categories:
-            return popular_queryset[:8]
+            return popular_queryset[:limit]
 
+        # Recommend dishes from preferred categories.
         personalized_items = popular_queryset.filter(
             category__in=preferred_categories
         )
 
-        recommendations = list(personalized_items[:8])
+        recommendations = list(
+            personalized_items[:limit]
+        )
 
         # Fill remaining positions with other popular dishes.
-        if len(recommendations) < 8:
+        if len(recommendations) < limit:
             selected_ids = [
                 item.id for item in recommendations
             ]
@@ -187,7 +198,9 @@ class RecommendedMenuItemsView(generics.ListAPIView):
             )
 
             recommendations.extend(
-                list(remaining_items[:8 - len(recommendations)])
+                list(
+                    remaining_items[:limit - len(recommendations)]
+                )
             )
 
         return recommendations

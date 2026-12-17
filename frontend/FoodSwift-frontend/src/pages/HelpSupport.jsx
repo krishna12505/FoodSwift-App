@@ -6,6 +6,10 @@ import "./HelpSupport.css";
 const API = `${API_BASE_URL}`;
 const POLL_INTERVAL = 12000;
 
+const HELPLINE_PHONE = "9478783485";
+const HELPLINE_DISPLAY = "+91 9478783485";
+const HELPLINE_TEL = `tel:+91${HELPLINE_PHONE}`;
+
 const CATEGORIES = [
   ["order_not_delivered", "Order not delivered"],
   ["wrong_item", "Wrong food item"],
@@ -519,6 +523,13 @@ function HelpSupport() {
     await loadTicketConversation(ticket.id);
   };
 
+  // -------------------- Open Ticket Creation --------------------
+
+  const openCreateTicket = () => {
+    setActiveTab("tickets");
+    setShowCreateForm(true);
+  };
+
   // -------------------- Create Customer Ticket --------------------
 
   const createTicket = async (event) => {
@@ -804,6 +815,7 @@ function HelpSupport() {
 
         {isCustomer && (
           <button
+            type="button"
             className="hs-primary-btn"
             onClick={() =>
               setShowCreateForm((value) => !value)
@@ -815,6 +827,60 @@ function HelpSupport() {
           </button>
         )}
       </header>
+
+      {/* Customer Helpline */}
+
+      {isCustomer && (
+        <section
+          className="hs-helpline"
+          aria-label="FoodSwift phone support"
+        >
+          <div className="hs-helpline-info">
+            <div className="hs-helpline-icon" aria-hidden="true">
+              <span>☎</span>
+            </div>
+
+            <div className="hs-helpline-content">
+              <span className="hs-helpline-label">
+                FOODSWIFT HELPLINE
+              </span>
+
+              <h2>Need immediate assistance?</h2>
+
+              <p>
+                Speak with our support team for help with
+                orders, payments, and delivery.
+              </p>
+
+              <a
+                href={HELPLINE_TEL}
+                className="hs-helpline-number"
+                aria-label={`Call FoodSwift at ${HELPLINE_DISPLAY}`}
+              >
+                {HELPLINE_DISPLAY}
+              </a>
+            </div>
+          </div>
+
+          <div className="hs-helpline-actions">
+            <a
+              href={HELPLINE_TEL}
+              className="hs-helpline-call"
+            >
+              <span aria-hidden="true">☎</span>
+              Call Helpline
+            </a>
+
+            <button
+              type="button"
+              className="hs-helpline-ticket"
+              onClick={openCreateTicket}
+            >
+              Create Support Ticket
+            </button>
+          </div>
+        </section>
+      )}
 
       {/* Alerts */}
 
@@ -1668,6 +1734,15 @@ function HelpSupport() {
 
       <footer className="hs-footer">
         <span>FoodSwift Support</span>
+
+        {isCustomer && (
+          <a
+            href={HELPLINE_TEL}
+            className="hs-footer-phone"
+          >
+            Helpline: {HELPLINE_DISPLAY}
+          </a>
+        )}
 
         <span>
           Ticket updates refresh automatically every 12

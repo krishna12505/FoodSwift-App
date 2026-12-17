@@ -1,10 +1,30 @@
 
+/* =====================================================
+   FOODSWIFT - SAVED ADDRESSES
+   Professional responsive design
+===================================================== */
+
 .saved-addresses-page {
+  --sa-orange: #fc8019;
+  --sa-orange-dark: #e86d0c;
+  --sa-orange-light: #fff3e9;
+  --sa-text: #29231f;
+  --sa-muted: #817a74;
+  --sa-border: #eee5dd;
+  --sa-bg: #fffaf6;
+
   min-height: calc(100vh - 70px);
-  padding: 42px 6% 65px;
-  background: #fffaf5;
-  color: #282828;
-  font-family: Arial, Helvetica, sans-serif;
+  padding: 38px 6% 70px;
+  background: var(--sa-bg);
+  color: var(--sa-text);
+  font-family: inherit;
+  box-sizing: border-box;
+}
+
+.saved-addresses-page *,
+.saved-addresses-page *::before,
+.saved-addresses-page *::after {
+  box-sizing: border-box;
 }
 
 .saved-addresses-header,
@@ -19,312 +39,72 @@
   margin-left: auto;
 }
 
+/* =====================================================
+   HEADER
+===================================================== */
+
 .saved-addresses-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 20px;
-  margin-bottom: 30px;
+  gap: 24px;
+  margin-bottom: 34px;
 }
 
 .saved-addresses-eyebrow {
   margin: 0 0 10px;
-  color: #f47721;
-  font-size: 12px;
+  color: var(--sa-orange-dark);
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 2px;
 }
 
 .saved-addresses-header h1 {
   margin: 0;
-  font-size: clamp(30px, 4vw, 42px);
-  letter-spacing: -1px;
-}
-
-.saved-addresses-header > div > p:last-child,
-.saved-addresses-toolbar > div > p {
-  margin-top: 10px;
-  color: #777;
-  font-size: 14px;
-}
-
-.saved-addresses-back,
-.saved-addresses-add-button,
-.saved-addresses-save-button,
-.saved-addresses-cancel-button {
-  min-height: 43px;
-  padding: 12px 17px;
-  border-radius: 10px;
-  font-size: 13px;
+  color: var(--sa-text);
+  font-size: clamp(28px, 3vw, 36px);
   font-weight: 800;
+  letter-spacing: -0.8px;
+}
+
+.saved-addresses-header > div > p:last-child {
+  margin: 10px 0 0;
+  color: var(--sa-muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.saved-addresses-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 43px;
+  padding: 0 17px;
+  flex-shrink: 0;
+  border: 1px solid #f0d8c5;
+  border-radius: 10px;
+  background: #fff;
+  color: #514941;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
   cursor: pointer;
   transition: 0.2s ease;
 }
 
-.saved-addresses-back {
-  flex-shrink: 0;
-  border: 1px solid #f0d8c5;
-  background: #fff;
-  color: #444;
-}
-
 .saved-addresses-back:hover {
-  border-color: #f47721;
-  color: #ed7019;
+  border-color: var(--sa-orange);
+  color: var(--sa-orange-dark);
+  background: var(--sa-orange-light);
 }
 
-.saved-addresses-toolbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 18px;
-  margin-bottom: 20px;
-}
-
-.saved-addresses-toolbar h2,
-.saved-addresses-form-heading h2 {
-  margin: 0;
-  font-size: 20px;
-}
-
-.saved-addresses-toolbar > div > p {
-  margin-bottom: 0;
-}
-
-.saved-addresses-add-button,
-.saved-addresses-save-button {
-  border: none;
-  background: linear-gradient(135deg, #ff9b36, #f16a16);
-  color: #fff;
-}
-
-.saved-addresses-add-button:hover,
-.saved-addresses-save-button:hover:not(:disabled) {
-  transform: translateY(-1px);
-  box-shadow: 0 7px 17px rgba(241, 106, 22, 0.2);
-}
-
-.saved-addresses-form-card,
-.saved-address-card,
-.saved-addresses-empty {
-  border: 1px solid #f0e4da;
-  border-radius: 17px;
-  background: #fff;
-  box-shadow: 0 8px 28px rgba(73, 45, 22, 0.045);
-}
-
-.saved-addresses-form-card {
-  margin-bottom: 25px;
-  padding: 26px;
-}
-
-.saved-addresses-form-heading {
-  margin-bottom: 24px;
-}
-
-.saved-addresses-form-heading p {
-  margin: 8px 0 0;
-  color: #858585;
-  font-size: 13px;
-}
-
-.saved-addresses-form-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 19px;
-}
-
-.saved-addresses-field {
-  min-width: 0;
-}
-
-.saved-addresses-field-full {
-  grid-column: 1 / -1;
-}
-
-.saved-addresses-field label {
-  display: block;
-  margin-bottom: 8px;
-  color: #333;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.saved-addresses-field input,
-.saved-addresses-field select,
-.saved-addresses-field textarea {
-  display: block;
-  width: 100%;
-  box-sizing: border-box;
-  padding: 13px 14px;
-  border: 1px solid #e8ded5;
-  border-radius: 10px;
-  outline: none;
-  background: #fffdfb;
-  color: #292929;
-  font: inherit;
-  font-size: 14px;
-  transition: border-color 0.2s, box-shadow 0.2s;
-}
-
-.saved-addresses-field textarea {
-  resize: vertical;
-}
-
-.saved-addresses-field input:focus,
-.saved-addresses-field select:focus,
-.saved-addresses-field textarea:focus {
-  border-color: #f47721;
-  box-shadow: 0 0 0 3px rgba(244, 119, 33, 0.1);
-}
-
-.saved-addresses-default-option {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 22px;
-  color: #444;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.saved-addresses-default-option input {
-  width: 16px;
-  height: 16px;
-  accent-color: #f47721;
-}
-
-.saved-addresses-form-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 12px;
-  margin-top: 25px;
-}
-
-.saved-addresses-cancel-button {
-  border: 1px solid #eadfd5;
-  background: #fff;
-  color: #444;
-}
-
-.saved-addresses-cancel-button:hover {
-  border-color: #f47721;
-  color: #ed7019;
-}
-
-.saved-addresses-save-button:disabled,
-.saved-addresses-cancel-button:disabled {
-  cursor: not-allowed;
-  opacity: 0.65;
-}
-
-.saved-addresses-list {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
-}
-
-.saved-address-card {
-  min-width: 0;
-  padding: 23px;
-}
-
-.saved-address-card-top,
-.saved-address-type,
-.saved-address-card-actions {
-  display: flex;
-  align-items: center;
-}
-
-.saved-address-card-top {
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.saved-address-type {
-  min-width: 0;
-  gap: 12px;
-}
-
-.saved-address-type-icon {
-  display: grid;
-  flex-shrink: 0;
-  width: 43px;
-  height: 43px;
-  place-items: center;
-  border-radius: 13px;
-  background: #fff0e2;
-  color: #ed7019;
-  font-size: 16px;
-  font-weight: 800;
-}
-
-.saved-address-type h3 {
-  margin: 0 0 5px;
-  font-size: 16px;
-}
-
-.saved-address-type p {
-  margin: 0;
-  color: #777;
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-
-.saved-address-default-badge {
-  flex-shrink: 0;
-  padding: 6px 10px;
-  border-radius: 20px;
-  background: #fff0e2;
-  color: #d9600d;
-  font-size: 11px;
-  font-weight: 800;
-}
-
-.saved-address-full-text {
-  margin: 21px 0 10px;
-  color: #555;
-  font-size: 14px;
-  line-height: 1.7;
-  overflow-wrap: anywhere;
-}
-
-.saved-address-phone {
-  margin: 0;
-  color: #777;
-  font-size: 13px;
-}
-
-.saved-address-card-actions {
-  flex-wrap: wrap;
-  gap: 17px;
-  margin-top: 21px;
-  padding-top: 16px;
-  border-top: 1px solid #f0e8e1;
-}
-
-.saved-address-card-actions button {
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: #e86b18;
-  font-size: 12px;
-  font-weight: 800;
-  cursor: pointer;
-}
-
-.saved-address-card-actions button:hover {
-  text-decoration: underline;
-}
-
-.saved-address-card-actions .saved-address-delete-action {
-  color: #bd382d;
-}
+/* =====================================================
+   MESSAGES
+===================================================== */
 
 .saved-addresses-message {
-  box-sizing: border-box;
   margin-bottom: 18px;
-  padding: 13px 15px;
+  padding: 13px 16px;
   border-radius: 10px;
   font-size: 13px;
   line-height: 1.6;
@@ -343,50 +123,399 @@
   color: #246b3b;
 }
 
-.saved-addresses-state {
-  padding: 35px;
-  color: #777;
-  text-align: center;
+/* =====================================================
+   TOOLBAR
+===================================================== */
+
+.saved-addresses-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 18px;
+  margin-bottom: 22px;
 }
+
+.saved-addresses-toolbar h2 {
+  margin: 0;
+  color: var(--sa-text);
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.saved-addresses-toolbar > div > p {
+  margin: 7px 0 0;
+  color: var(--sa-muted);
+  font-size: 12px;
+}
+
+.saved-addresses-add-button,
+.saved-addresses-save-button,
+.saved-addresses-cancel-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 750;
+  cursor: pointer;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.saved-addresses-add-button,
+.saved-addresses-save-button {
+  border: none;
+  background: linear-gradient(135deg, #ff9e35, #f16a16);
+  color: #fff;
+}
+
+.saved-addresses-add-button:hover,
+.saved-addresses-save-button:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(241, 106, 22, 0.2);
+}
+
+/* =====================================================
+   FORM CARD
+===================================================== */
+
+.saved-addresses-form-card,
+.saved-address-card,
+.saved-addresses-empty {
+  border: 1px solid var(--sa-border);
+  border-radius: 17px;
+  background: #fff;
+  box-shadow: 0 5px 24px rgba(60, 35, 10, 0.045);
+}
+
+.saved-addresses-form-card {
+  margin-bottom: 26px;
+  padding: 28px;
+}
+
+.saved-addresses-form-heading {
+  margin-bottom: 24px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--sa-border);
+}
+
+.saved-addresses-form-heading h2 {
+  margin: 0;
+  color: var(--sa-text);
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.saved-addresses-form-heading p {
+  margin: 8px 0 0;
+  color: var(--sa-muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+/* =====================================================
+   FORM GRID
+===================================================== */
+
+.saved-addresses-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.saved-addresses-field {
+  min-width: 0;
+}
+
+.saved-addresses-field-full {
+  grid-column: 1 / -1;
+}
+
+.saved-addresses-field label {
+  display: block;
+  margin-bottom: 8px;
+  color: #514941;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.saved-addresses-field input,
+.saved-addresses-field select,
+.saved-addresses-field textarea {
+  display: block;
+  width: 100%;
+  min-height: 47px;
+  padding: 12px 14px;
+  border: 1px solid #e8ded5;
+  border-radius: 10px;
+  outline: none;
+  background: #fffdfb;
+  color: var(--sa-text);
+  font-family: inherit;
+  font-size: 14px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.saved-addresses-field textarea {
+  min-height: 80px;
+  resize: vertical;
+  line-height: 1.6;
+}
+
+.saved-addresses-field input::placeholder,
+.saved-addresses-field textarea::placeholder {
+  color: #aaa19a;
+}
+
+.saved-addresses-field input:focus,
+.saved-addresses-field select:focus,
+.saved-addresses-field textarea:focus {
+  border-color: var(--sa-orange);
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(252, 128, 25, 0.12);
+}
+
+/* Default checkbox */
+
+.saved-addresses-default-option {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-top: 23px;
+  color: #514941;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.saved-addresses-default-option input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--sa-orange);
+  cursor: pointer;
+}
+
+/* Form actions */
+
+.saved-addresses-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 11px;
+  margin-top: 26px;
+  padding-top: 20px;
+  border-top: 1px solid #f1eae4;
+}
+
+.saved-addresses-cancel-button {
+  border: 1px solid #e8ded5;
+  background: #fff;
+  color: #625b55;
+}
+
+.saved-addresses-cancel-button:hover {
+  border-color: var(--sa-orange);
+  color: var(--sa-orange-dark);
+}
+
+.saved-addresses-save-button:disabled,
+.saved-addresses-cancel-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+/* =====================================================
+   ADDRESS LIST
+===================================================== */
+
+.saved-addresses-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 18px;
+}
+
+/* =====================================================
+   ADDRESS CARD
+===================================================== */
+
+.saved-address-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 22px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.saved-address-card:hover {
+  border-color: #f4c59f;
+  box-shadow: 0 8px 25px rgba(60, 35, 10, 0.07);
+}
+
+.saved-address-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.saved-address-type {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 12px;
+}
+
+.saved-address-type-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 45px;
+  height: 45px;
+  border: 1px solid #ffe4cd;
+  border-radius: 13px;
+  background: var(--sa-orange-light);
+  color: var(--sa-orange-dark);
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.saved-address-type h3 {
+  margin: 0 0 5px;
+  color: var(--sa-text);
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.saved-address-type p {
+  margin: 0;
+  color: var(--sa-muted);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.saved-address-default-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 6px 10px;
+  border: 1px solid #ccebd5;
+  border-radius: 20px;
+  background: #effaf2;
+  color: #238044;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.saved-address-full-text {
+  margin: 20px 0 12px;
+  color: #514941;
+  font-size: 13px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+
+.saved-address-phone {
+  margin: 0;
+  color: #77716b;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Address card actions */
+
+.saved-address-card-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 17px;
+  margin-top: auto;
+  padding-top: 17px;
+  border-top: 1px solid #f0e8e1;
+}
+
+.saved-address-card-actions button {
+  min-height: 32px;
+  padding: 4px 0;
+  border: none;
+  background: transparent;
+  color: var(--sa-orange-dark);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.saved-address-card-actions button:hover {
+  text-decoration: underline;
+}
+
+.saved-address-card-actions .saved-address-delete-action {
+  color: #bd382d;
+}
+
+/* =====================================================
+   EMPTY STATE
+===================================================== */
 
 .saved-addresses-empty {
   max-width: 600px;
   margin-top: 35px;
-  padding: 45px 25px;
+  padding: 48px 25px;
   text-align: center;
 }
 
 .saved-addresses-empty-icon {
   display: grid;
-  width: 58px;
-  height: 58px;
-  margin: 0 auto 18px;
+  width: 65px;
+  height: 65px;
+  margin: 0 auto 19px;
   place-items: center;
-  border-radius: 17px;
-  background: #fff0e2;
+  border: 1px solid #ffe3ca;
+  border-radius: 19px;
+  background: var(--sa-orange-light);
 }
 
 .saved-addresses-pin {
-  width: 17px;
-  height: 17px;
-  border: 3px solid #ed7019;
+  width: 18px;
+  height: 18px;
+  border: 3px solid var(--sa-orange-dark);
   border-radius: 50% 50% 50% 0;
   transform: rotate(-45deg);
 }
 
 .saved-addresses-empty h2 {
   margin: 0 0 10px;
-  font-size: 21px;
+  color: var(--sa-text);
+  font-size: 20px;
+  font-weight: 800;
 }
 
 .saved-addresses-empty p {
   margin: 0 0 22px;
-  color: #858585;
-  font-size: 14px;
-  line-height: 1.6;
+  color: var(--sa-muted);
+  font-size: 13px;
+  line-height: 1.7;
 }
 
-@media (max-width: 800px) {
+.saved-addresses-state {
+  padding: 40px 20px;
+  color: var(--sa-muted);
+  font-size: 14px;
+  text-align: center;
+}
+
+/* =====================================================
+   TABLET
+===================================================== */
+
+@media (max-width: 850px) {
   .saved-addresses-page {
     padding-right: 4%;
     padding-left: 4%;
@@ -395,49 +524,297 @@
   .saved-addresses-list {
     grid-template-columns: 1fr;
   }
+
+  .saved-address-card {
+    padding: 22px;
+  }
 }
+
+/* =====================================================
+   MOBILE
+===================================================== */
 
 @media (max-width: 550px) {
   .saved-addresses-page {
-    padding: 27px 15px 45px;
+    min-height: calc(100vh - 60px);
+    padding: 23px 14px 45px;
+    font-family: inherit;
   }
 
   .saved-addresses-header {
     align-items: flex-start;
     flex-direction: column;
+    gap: 17px;
+    margin-bottom: 27px;
   }
 
+  .saved-addresses-eyebrow {
+    margin-bottom: 8px;
+    font-size: 10px;
+  }
+
+  .saved-addresses-header h1 {
+    font-size: 27px;
+    letter-spacing: -0.5px;
+  }
+
+  .saved-addresses-header > div > p:last-child {
+    max-width: 320px;
+    margin-top: 8px;
+    font-size: 12px;
+  }
+
+  .saved-addresses-back {
+    min-height: 39px;
+    padding: 0 13px;
+    font-size: 12px;
+  }
+
+  /* Toolbar */
+
   .saved-addresses-toolbar {
-    align-items: flex-start;
+    align-items: stretch;
     flex-direction: column;
+    gap: 14px;
+    margin-bottom: 17px;
+  }
+
+  .saved-addresses-toolbar h2 {
+    font-size: 18px;
+  }
+
+  .saved-addresses-toolbar > div > p {
+    font-size: 11px;
   }
 
   .saved-addresses-add-button {
     width: 100%;
+    min-height: 46px;
+    font-size: 13px;
   }
 
+  /* Form */
+
   .saved-addresses-form-card {
-    padding: 19px;
+    margin-bottom: 20px;
+    padding: 19px 16px;
+    border-radius: 15px;
+  }
+
+  .saved-addresses-form-heading {
+    margin-bottom: 20px;
+    padding-bottom: 16px;
+  }
+
+  .saved-addresses-form-heading h2 {
+    font-size: 18px;
+  }
+
+  .saved-addresses-form-heading p {
+    font-size: 12px;
   }
 
   .saved-addresses-form-grid {
     grid-template-columns: 1fr;
-    gap: 17px;
+    gap: 16px;
   }
 
   .saved-addresses-field-full {
     grid-column: auto;
   }
 
+  .saved-addresses-field label {
+    margin-bottom: 7px;
+    font-size: 12px;
+  }
+
+  .saved-addresses-field input,
+  .saved-addresses-field select,
+  .saved-addresses-field textarea {
+    min-height: 47px;
+    padding: 12px;
+    border-radius: 9px;
+    font-size: 14px;
+  }
+
+  .saved-addresses-field textarea {
+    min-height: 85px;
+  }
+
+  .saved-addresses-default-option {
+    align-items: flex-start;
+    margin-top: 19px;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  .saved-addresses-default-option input {
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+
   .saved-addresses-form-actions {
     flex-direction: column-reverse;
+    gap: 9px;
+    margin-top: 21px;
+    padding-top: 17px;
   }
 
   .saved-addresses-form-actions button {
     width: 100%;
+    min-height: 46px;
+  }
+
+  /* Cards */
+
+  .saved-addresses-list {
+    grid-template-columns: 1fr;
+    gap: 13px;
   }
 
   .saved-address-card {
-    padding: 18px;
+    padding: 18px 16px;
+    border-radius: 14px;
+  }
+
+  .saved-address-type {
+    gap: 10px;
+  }
+
+  .saved-address-type-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    font-size: 15px;
+  }
+
+  .saved-address-type h3 {
+    font-size: 14px;
+  }
+
+  .saved-address-type p {
+    font-size: 11px;
+  }
+
+  .saved-address-default-badge {
+    padding: 5px 8px;
+    font-size: 9px;
+  }
+
+  .saved-address-full-text {
+    margin: 17px 0 10px;
+    font-size: 12px;
+    line-height: 1.75;
+  }
+
+  .saved-address-phone {
+    font-size: 11px;
+  }
+
+  .saved-address-card-actions {
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 16px;
+    padding-top: 13px;
+  }
+
+  .saved-address-card-actions button {
+    min-height: 38px;
+    font-size: 11px;
+  }
+
+  /* Empty state */
+
+  .saved-addresses-empty {
+    margin-top: 20px;
+    padding: 36px 18px;
+    border-radius: 15px;
+  }
+
+  .saved-addresses-empty-icon {
+    width: 58px;
+    height: 58px;
+    border-radius: 16px;
+  }
+
+  .saved-addresses-empty h2 {
+    font-size: 18px;
+  }
+
+  .saved-addresses-empty p {
+    font-size: 12px;
+  }
+
+  .saved-addresses-empty .saved-addresses-save-button {
+    width: 100%;
+    min-height: 46px;
+  }
+
+  /* Messages */
+
+  .saved-addresses-message {
+    padding: 12px;
+    font-size: 12px;
+  }
+
+  .saved-addresses-state {
+    padding: 35px 15px;
+    font-size: 13px;
+  }
+}
+
+/* =====================================================
+   EXTRA SMALL SCREENS
+===================================================== */
+
+@media (max-width: 360px) {
+  .saved-addresses-page {
+    padding-right: 11px;
+    padding-left: 11px;
+  }
+
+  .saved-addresses-form-card {
+    padding: 16px 13px;
+  }
+
+  .saved-address-card {
+    padding: 15px 13px;
+  }
+
+  .saved-address-card-top {
+    gap: 7px;
+  }
+
+  .saved-address-default-badge {
+    padding: 5px 6px;
+  }
+
+  .saved-address-card-actions {
+    gap: 7px;
+  }
+
+  .saved-address-card-actions button {
+    font-size: 10px;
+  }
+}
+
+/* =====================================================
+   ACCESSIBILITY
+===================================================== */
+
+.saved-addresses-page button:focus-visible,
+.saved-addresses-page input:focus-visible,
+.saved-addresses-page select:focus-visible,
+.saved-addresses-page textarea:focus-visible {
+  outline: 3px solid rgba(252, 128, 25, 0.25);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .saved-addresses-page *,
+  .saved-addresses-page *::before,
+  .saved-addresses-page *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
   }
 }

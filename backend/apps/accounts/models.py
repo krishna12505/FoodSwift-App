@@ -1,7 +1,11 @@
 
 from django.contrib.auth.models import AbstractUser
 from django.db import models
-
+from .encryption import (
+    encrypt_sensitive_value,
+    decrypt_sensitive_value,
+    mask_sensitive_value,
+)
 
 class Account(AbstractUser):
 
@@ -267,3 +271,170 @@ class StaffProfile(models.Model):
 
     def __str__(self):
         return f"{self.employee_id} - {self.account.name}"
+
+
+class DeliveryPartnerOnboardingDraft(models.Model):
+
+    class Status(models.TextChoices):
+        IN_PROGRESS = "in_progress", "In Progress"
+        SUBMITTED = "submitted", "Submitted"
+        NEEDS_INFO = "needs_info", "Additional Information Required"
+        APPROVED = "approved", "Approved"
+        REJECTED = "rejected", "Rejected"
+
+    account = models.OneToOneField(
+        Account,
+        on_delete=models.CASCADE,
+        related_name="delivery_partner_onboarding",
+        limit_choices_to={"role": Account.Role.DELIVERY_PARTNER},
+    )
+
+    # Store only non-sensitive application information here.
+    # Never put PAN or bank account numbers in this JSON field.
+    application_data = models.JSONField(
+        default=dict,
+        blank=True,
+    )
+
+    access_token_hash = models.CharField(
+        max_length=64,
+        unique=True,
+    )
+
+    current_step = models.CharField(
+        max_length=50,
+        default="personal_details",
+    )
+
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.IN_PROGRESS,
+    )
+
+    admin_notes = models.TextField(blank=True)
+
+    submitted_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    expires_at = models.DateTimeField()
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["status"]),
+            models.Index(fields=["expires_at"]),
+        ]
+
+    def __str__(self):
+        return f"Delivery onboarding - {self.account.email}"
+
+
+class DeliveryPartnerProfile(models.Model):
+
+    account = models.OneToOneField(
+        Account,
+        on_delete=models.CASCADE,
+        related_name="delivery_partner_profile",
+        limit_choices_to={"role": Account.Role.DELIVERY_PARTNER},
+    )
+
+    # Personal details
+    date_of_birth = models.DateField(
+        null=True,
+        blank=True,
+    )
+
+    gender = models.CharField(
+        max_length=20,
+        blank=True,
+    )
+
+    emergency_contact = models.CharField(
+        max_length=15,
+        blank=True,
+    )
+
+    # Address details
+    address_line = models.CharField(
+        max_length=255,
+        blank=True,
+    )
+
+    landmark = models.CharField(
+        max_length=255,
+        blank=True,
+    )
+
+    city = models.CharField(
+        max_length=100,
+        blank=True,
+    )
+
+    state = models.CharField(
+        max_length=100,
+        blank=True,
+    )
+
+    postal_code = models.CharField(
+        max_length=10,
+        blank=True,
+    )
+
+    # PAN is encrypted before saving.
+    pan_encrypted = models.TextField(
+        blank=True,
+    )
+
+    # Bank details
+    account_holder_name = models.CharField(
+        max_length=150,
+        blank=True,
+    )
+
+    bank_name = models.CharField(
+        max_length=150,
+        blank=True,
+    )
+
+    bank_account_number_encrypted = models.TextField(
+        blank=True,
+    )
+
+    ifsc_code = models.CharField(
+        max_length=11,
+        blank=True,
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def set_pan(self, value):
+        self.pan_encrypted = encrypt_sensitive_value(value)
+
+    def get_pan(self):
+        return decrypt_sensitive_value(self.pan_encrypted)
+
+    def get_masked_pan(self):
+        return mask_sensitive_value(self.get_pan())
+
+    def set_bank_account_number(self, value):
+        self.bank_account_number_encrypted = encrypt_sensitive_value(value)
+
+    def get_bank_account_number(self):
+        return decrypt_sensitive_value(
+            self.bank_account_number_encrypted
+        )
+
+    def get_masked_bank_account_number(self):
+        return mask_sensitive_value(
+            self.get_bank_account_number()
+        )
+
+    def __str__(self):
+        return f"Delivery profile - {self.account.email}"

@@ -7,12 +7,19 @@ import "../components/AuthLayout.css";
 import RegistrationForm from "../components/RegistrationForm";
 import EmailOTPVerification from "../components/EmailOTPVerification";
 import RestaurantOnboardingWizard from "../components/RestaurantOnboardingWizard";
+import DeliveryPartnerOnboardingWizard from "../components/DeliveryPartnerOnboardingWizard";
 
 const ONBOARDING_TOKEN_KEY =
   "foodswift_restaurant_onboarding_token";
 
+const DELIVERY_ONBOARDING_TOKEN_KEY =
+  "foodswift_delivery_onboarding_token";
+
 const APPLICATION_SUBMITTED_KEY =
   "foodswift_restaurant_application_submitted";
+
+const DELIVERY_APPLICATION_SUBMITTED_KEY =
+  "foodswift_delivery_application_submitted";
 
 const registrationRoles = {
   customer: {
@@ -37,21 +44,37 @@ function RegistrationModel({ closeRegister, openLogin }) {
   const [registration, setRegistration] = useState(null);
   const [success, setSuccess] = useState(false);
 
-  // Restore an unfinished restaurant onboarding session.
+  // Restore unfinished restaurant onboarding.
   const [onboardingToken, setOnboardingToken] = useState(
     () => localStorage.getItem(ONBOARDING_TOKEN_KEY) || ""
   );
 
-  // Restore the previous submission confirmation.
+  // Restore unfinished delivery partner onboarding.
+  const [deliveryOnboardingToken, setDeliveryOnboardingToken] =
+    useState(
+      () =>
+        localStorage.getItem(DELIVERY_ONBOARDING_TOKEN_KEY) || ""
+    );
+
+  // Restore restaurant application submission confirmation.
   const [applicationSubmitted, setApplicationSubmitted] =
     useState(
       () =>
         localStorage.getItem(APPLICATION_SUBMITTED_KEY) === "true"
     );
 
+  // Restore delivery application submission confirmation.
+  const [deliveryApplicationSubmitted, setDeliveryApplicationSubmitted] =
+    useState(
+      () =>
+        localStorage.getItem(
+          DELIVERY_APPLICATION_SUBMITTED_KEY
+        ) === "true"
+    );
+
   const [onboardingError, setOnboardingError] = useState("");
 
-  // Start registration after the initial registration form succeeds.
+  // Start registration after the registration form succeeds.
   const handleRegistrationStarted = (data) => {
     setRegistration(data);
     setOnboardingError("");
@@ -60,6 +83,7 @@ function RegistrationModel({ closeRegister, openLogin }) {
 
   // Called after successful email OTP verification.
   const handleVerified = (data) => {
+    // RESTAURANT OWNER ONBOARDING
     if (selectedRole === "restaurant") {
       const token = data?.onboarding?.token;
 
@@ -70,10 +94,7 @@ function RegistrationModel({ closeRegister, openLogin }) {
         return;
       }
 
-      // Store the new restaurant owner's onboarding token.
       localStorage.setItem(ONBOARDING_TOKEN_KEY, token);
-
-      // Remove the previous application confirmation.
       localStorage.removeItem(APPLICATION_SUBMITTED_KEY);
 
       setOnboardingToken(token);
@@ -85,17 +106,48 @@ function RegistrationModel({ closeRegister, openLogin }) {
       return;
     }
 
-    // Preserve existing customer and delivery registration flows.
+    // DELIVERY PARTNER ONBOARDING
+    if (selectedRole === "delivery") {
+      const token = data?.onboarding?.token;
+
+      if (!token) {
+        setOnboardingError(
+          "Email verification succeeded, but the delivery onboarding token was not received. Please contact support."
+        );
+        return;
+      }
+
+      localStorage.setItem(
+        DELIVERY_ONBOARDING_TOKEN_KEY,
+        token
+      );
+
+      localStorage.removeItem(
+        DELIVERY_APPLICATION_SUBMITTED_KEY
+      );
+
+      setDeliveryOnboardingToken(token);
+      setDeliveryApplicationSubmitted(false);
+      setRegistration(null);
+      setOnboardingError("");
+
+      // Delivery partners must complete onboarding before submission.
+      // They must not automatically log in.
+      return;
+    }
+
+    // CUSTOMER REGISTRATION
     setSuccess(true);
   };
 
   // Called after successful restaurant application submission.
-  const handleApplicationSubmitted = () => {
-    // Remove the completed onboarding session.
+  const handleRestaurantApplicationSubmitted = () => {
     localStorage.removeItem(ONBOARDING_TOKEN_KEY);
 
-    // Preserve the submission confirmation across modal reopening.
-    localStorage.setItem(APPLICATION_SUBMITTED_KEY, "true");
+    localStorage.setItem(
+      APPLICATION_SUBMITTED_KEY,
+      "true"
+    );
 
     setOnboardingToken("");
     setApplicationSubmitted(true);
@@ -104,20 +156,41 @@ function RegistrationModel({ closeRegister, openLogin }) {
     setOnboardingError("");
   };
 
-  // Start a completely new registration after a previous submission.
+  // Called after successful delivery partner application submission.
+  const handleDeliveryApplicationSubmitted = () => {
+    localStorage.removeItem(
+      DELIVERY_ONBOARDING_TOKEN_KEY
+    );
+
+    localStorage.setItem(
+      DELIVERY_APPLICATION_SUBMITTED_KEY,
+      "true"
+    );
+
+    setDeliveryOnboardingToken("");
+    setDeliveryApplicationSubmitted(true);
+    setRegistration(null);
+    setSelectedRole(null);
+    setOnboardingError("");
+  };
+
+  // Start a new registration without deleting previous applications.
   const handleStartNewRegistration = () => {
-    // Clear only the frontend submission confirmation.
-    // The previous application remains safely in the database.
     localStorage.removeItem(APPLICATION_SUBMITTED_KEY);
 
+    localStorage.removeItem(
+      DELIVERY_APPLICATION_SUBMITTED_KEY
+    );
+
     setApplicationSubmitted(false);
+    setDeliveryApplicationSubmitted(false);
     setSelectedRole(null);
     setRegistration(null);
     setSuccess(false);
     setOnboardingError("");
   };
 
-  // Close the registration modal without deleting unfinished sessions.
+  // Close modal without deleting unfinished onboarding sessions.
   const handleClose = () => {
     closeRegister();
   };
@@ -126,7 +199,7 @@ function RegistrationModel({ closeRegister, openLogin }) {
     ? registrationRoles[selectedRole]
     : null;
 
-  // Show the wizard when an unfinished onboarding token exists.
+  // Show unfinished restaurant onboarding.
   if (onboardingToken) {
     return (
       <div className="modal-overlay">
@@ -146,7 +219,34 @@ function RegistrationModel({ closeRegister, openLogin }) {
           <RestaurantOnboardingWizard
             key={onboardingToken}
             token={onboardingToken}
-            onSubmitted={handleApplicationSubmitted}
+            onSubmitted={handleRestaurantApplicationSubmitted}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  // Show unfinished delivery partner onboarding.
+  if (deliveryOnboardingToken) {
+    return (
+      <div className="modal-overlay">
+        <div
+          className="login-modal registration-modal onboarding-modal"
+          onClick={(event) => event.stopPropagation()}
+        >
+          <button
+            type="button"
+            className="close-button"
+            onClick={handleClose}
+            aria-label="Close delivery partner onboarding"
+          >
+            ×
+          </button>
+
+          <DeliveryPartnerOnboardingWizard
+            key={deliveryOnboardingToken}
+            token={deliveryOnboardingToken}
+            onSubmitted={handleDeliveryApplicationSubmitted}
           />
         </div>
       </div>
@@ -226,6 +326,40 @@ function RegistrationModel({ closeRegister, openLogin }) {
                 </button>
               </p>
             </>
+          ) : deliveryApplicationSubmitted ? (
+            <>
+              <h1>Application Submitted!</h1>
+
+              <p className="modal-subtitle">
+                Your delivery partner application has been
+                submitted successfully.
+              </p>
+
+              <p className="registration-success">
+                Your application is now pending Super Admin
+                review. You will receive an email notification
+                when a decision is made. You can sign in after
+                your delivery partner account is approved.
+              </p>
+
+              <button
+                type="button"
+                className="login-submit"
+                onClick={handleClose}
+              >
+                Close
+              </button>
+
+              <p className="register-text">
+                Want to register another account?{" "}
+                <button
+                  type="button"
+                  onClick={handleStartNewRegistration}
+                >
+                  Start New Registration
+                </button>
+              </p>
+            </>
           ) : success ? (
             <>
               <h1>Registration Successful!</h1>
@@ -234,17 +368,10 @@ function RegistrationModel({ closeRegister, openLogin }) {
                 Your email has been verified successfully.
               </p>
 
-              {selectedRole === "delivery" ? (
-                <p className="registration-success">
-                  Your delivery partner application is
-                  submitted and pending admin approval.
-                </p>
-              ) : (
-                <p className="registration-success">
-                  Your FoodSwift account has been created.
-                  You can now sign in.
-                </p>
-              )}
+              <p className="registration-success">
+                Your FoodSwift customer account has been created.
+                You can now sign in.
+              </p>
 
               <button
                 type="button"
@@ -257,7 +384,10 @@ function RegistrationModel({ closeRegister, openLogin }) {
           ) : registration ? (
             <>
               {onboardingError && (
-                <p className="registration-error" role="alert">
+                <p
+                  className="registration-error"
+                  role="alert"
+                >
                   {onboardingError}
                 </p>
               )}

@@ -29,7 +29,10 @@ from .views import (
     DesignationListCreateView,
     DesignationDetailView,
     MyStaffPermissionsView,
-    DepartmentDetailView
+    DepartmentDetailView,
+    DeliveryPartnerOnboardingDraftView,
+    DeliveryPartnerOnboardingSubmitView,
+    DeliveryPartnerProfileView,
 )
 
 urlpatterns = [
@@ -43,6 +46,24 @@ urlpatterns = [
     path("otp/email/resend/", EmailOTPResendView.as_view(), name="email-otp-resend"),
     path("otp/email/verify/", EmailOTPVerifyView.as_view(), name="email-otp-verify"),
 
+    # DELIVERY PARTNER ONBOARDING
+    path(
+        "delivery-partner/onboarding/draft/",
+        DeliveryPartnerOnboardingDraftView.as_view(),
+        name="delivery-partner-onboarding-draft",
+    ),
+    path(
+        "delivery-partner/onboarding/submit/",
+        DeliveryPartnerOnboardingSubmitView.as_view(),
+        name="delivery-partner-onboarding-submit",
+    ),
+
+    path(
+        "delivery-partner/profile/",
+        DeliveryPartnerProfileView.as_view(),
+        name="delivery-partner-profile",
+    ),
+    
     # LOGIN AND AUTHENTICATION
     path("login/", LoginView.as_view(), name="login"),
     path("profile/", ProfileView.as_view(), name="profile"),

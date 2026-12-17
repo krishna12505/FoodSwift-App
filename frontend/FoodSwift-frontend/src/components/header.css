@@ -1,3 +1,8 @@
+
+/* =========================================
+   FOODSWIFT HEADER - DESKTOP + MOBILE
+========================================= */
+
 .header {
     position: sticky;
     top: 0;
@@ -13,7 +18,6 @@
     align-items: center;
     justify-content: space-between;
     gap: 30px;
-
     width: 100%;
     max-width: 1440px;
     min-height: 78px;
@@ -21,18 +25,22 @@
     padding: 0 48px;
 }
 
+/* =========================================
+   BRAND
+========================================= */
+
 .header .logo {
     display: flex;
     align-items: center;
     gap: 11px;
     flex-shrink: 0;
-
     padding: 0;
     color: inherit;
     text-decoration: none;
     background: transparent;
     border: none;
     outline: none;
+    cursor: pointer;
 }
 
 .logo-image {
@@ -54,6 +62,10 @@
     color: #ff7200;
 }
 
+/* =========================================
+   DESKTOP NAVIGATION
+========================================= */
+
 .header .header-nav {
     display: flex;
     align-items: center;
@@ -64,18 +76,15 @@
 .header .header-nav a {
     position: relative;
     display: inline-block;
-
     padding: 9px 0;
     color: #514941;
     background: transparent;
     border: none;
     outline: none;
-
     font-size: 14px;
     font-weight: 600;
     text-decoration: none;
     white-space: nowrap;
-
     transition: color 0.2s ease;
 }
 
@@ -88,12 +97,10 @@
     right: 0;
     bottom: 2px;
     left: 0;
-
     height: 2px;
     content: "";
     background: #ff7200;
     border-radius: 4px;
-
     transform: scaleX(0);
     transform-origin: center;
     transition: transform 0.2s ease;
@@ -103,6 +110,9 @@
     transform: scaleX(1);
 }
 
+/* =========================================
+   AUTHENTICATION BUTTONS
+========================================= */
 
 .header .header-button {
     display: flex;
@@ -117,17 +127,14 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-
     min-width: 100px;
     height: 42px;
     padding: 0 20px;
-
     border-radius: 10px;
     font-family: inherit;
     font-size: 13px;
     font-weight: 700;
     cursor: pointer;
-
     transition: background 0.2s ease,
                 border-color 0.2s ease,
                 box-shadow 0.2s ease,
@@ -138,7 +145,6 @@
     color: #e96800;
     background: #ffffff;
     border: 1px solid #f0c29f;
-    box-shadow: none;
 }
 
 .header .Signin-button:hover {
@@ -160,6 +166,9 @@
     transform: translateY(-1px);
 }
 
+/* =========================================
+   PROFILE
+========================================= */
 
 .header .profile-container {
     position: relative;
@@ -170,19 +179,15 @@
     display: flex;
     align-items: center;
     gap: 10px;
-
     min-height: 48px;
     padding: 5px 13px 5px 6px;
-
     color: #30251e;
     background: #ffffff;
     border: 1px solid #eee2d8;
     border-radius: 30px;
     outline: none;
-
     font-family: inherit;
     cursor: pointer;
-
     transition: background 0.2s ease,
                 border-color 0.2s ease,
                 box-shadow 0.2s ease;
@@ -200,15 +205,12 @@
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-
     width: 36px;
     height: 36px;
-
     color: #ffffff;
     background: linear-gradient(135deg, #ff9c3f, #ff7200);
     border: 2px solid #fff0df;
     border-radius: 50%;
-
     font-size: 15px;
     font-weight: 800;
 }
@@ -217,11 +219,9 @@
     display: block;
     max-width: 145px;
     overflow: hidden;
-
     color: #30251e;
     font-size: 13px;
     font-weight: 700;
-
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -231,21 +231,23 @@
     font-size: 9px;
 }
 
+/* =========================================
+   PROFILE DROPDOWN
+========================================= */
 
 .header .profile-dropdown {
     position: absolute;
     top: calc(100% + 12px);
     right: 0;
     z-index: 1100;
-
     width: 275px;
+    max-height: min(75vh, 550px);
+    overflow-y: auto;
     padding: 9px;
-
     background: #ffffff;
     border: 1px solid #f0e7df;
     border-radius: 16px;
     box-shadow: 0 16px 42px rgba(43, 30, 19, 0.15);
-
     animation: profileAppear 0.18s ease-out;
 }
 
@@ -261,17 +263,13 @@
     }
 }
 
-/* Customer name and email */
-
 .header .profile-summary {
     display: flex;
     flex-direction: column;
     gap: 6px;
-
     min-width: 0;
     padding: 15px 13px;
     margin-bottom: 6px;
-
     background: linear-gradient(135deg, #fff6ec, #fffdfb);
     border: 1px solid #fff0e1;
     border-radius: 11px;
@@ -290,52 +288,54 @@
     font-size: 12px;
 }
 
-/* Dropdown menu options */
-
-.profile-dropdown > button {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  padding: 13px 16px;
-  border: none;
-  border-radius: 9px;
-  background: transparent;
-  color: #333;
-  font-size: 14px;
-  font-weight: 500;
-  text-align: left;
-  cursor: pointer;
-  transition: background 0.2s ease, color 0.2s ease;
+.header .profile-dropdown > button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 44px;
+    padding: 12px 16px;
+    border: none;
+    border-radius: 9px;
+    background: transparent;
+    color: #333333;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.2s ease, color 0.2s ease;
 }
 
-.profile-dropdown > button:hover {
-  background: #fff3e8;
-  color: #f07800;
+.header .profile-dropdown > button:hover {
+    background: #fff3e8;
+    color: #f07800;
 }
 
-.profile-dropdown .menu-arrow {
-  color: #999;
-  font-size: 21px;
-  line-height: 1;
+.header .profile-dropdown .menu-arrow {
+    color: #999999;
+    font-size: 21px;
+    line-height: 1;
 }
 
-.profile-dropdown .logout-option {
-  color: #d93636;
+.header .profile-dropdown .logout-option {
+    color: #d93636;
 }
 
-.profile-dropdown .logout-option:hover {
-  background: #fff0f0;
-  color: #c62828;
+.header .profile-dropdown .logout-option:hover {
+    background: #fff0f0;
+    color: #c62828;
 }
 
-
-.header a:focus-visible,
-.header button:focus-visible {
-    outline: 2px solid #ff8b37;
-    outline-offset: 3px;
+.header .profile-divider {
+    height: 1px;
+    margin: 7px 4px;
+    background: #f0e7df;
 }
 
+/* =========================================
+   TABLET
+========================================= */
 
 @media (max-width: 1000px) {
     .header-container {
@@ -356,37 +356,44 @@
     }
 }
 
+/* =========================================
+   MOBILE HEADER
+========================================= */
 
 @media (max-width: 650px) {
+    .header {
+        position: sticky;
+        top: 0;
+        z-index: 1000;
+    }
+
     .header-container {
-        min-height: 70px;
-        flex-wrap: wrap;
-        gap: 12px;
-        padding: 11px 18px;
+        display: flex;
+        flex-wrap: nowrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        min-height: 62px;
+        padding: 8px 14px;
+    }
+
+    .header .logo {
+        gap: 7px;
+        min-width: 0;
     }
 
     .logo-image {
-        width: 36px;
-        height: 36px;
+        width: 34px;
+        height: 34px;
     }
 
     .brand-name {
-        font-size: 22px;
+        font-size: 21px;
     }
 
+    /* Hide desktop links on mobile */
     .header .header-nav {
-        order: 3;
-        justify-content: space-between;
-        gap: 12px;
-
-        width: 100%;
-        padding-top: 7px;
-        border-top: 1px solid #f3ece6;
-    }
-
-    .header .header-nav a {
-        padding: 6px 0;
-        font-size: 12px;
+        display: none;
     }
 
     .header .header-button {
@@ -397,36 +404,46 @@
     .header .Signin-button,
     .header .signup-button {
         min-width: auto;
-        height: 37px;
+        height: 36px;
         padding: 0 12px;
+        border-radius: 9px;
         font-size: 12px;
     }
 
     .header .profile-trigger {
-        min-height: 42px;
+        min-height: 40px;
         gap: 5px;
         padding: 3px 6px;
     }
 
     .header .profile-avatar {
-        width: 34px;
-        height: 34px;
+        width: 33px;
+        height: 33px;
+        font-size: 14px;
     }
 
-    .header .profile-name {
+    .header .profile-name,
+    .header .profile-chevron {
         display: none;
     }
 
     .header .profile-dropdown {
+        top: calc(100% + 9px);
+        right: -2px;
         width: min(275px, calc(100vw - 24px));
+        max-height: 70vh;
     }
 }
 
+/* =========================================
+   SMALL MOBILE
+========================================= */
+
 @media (max-width: 380px) {
     .header-container {
-        column-gap: 8px;
-        padding-right: 12px;
-        padding-left: 12px;
+        gap: 7px;
+        padding-right: 11px;
+        padding-left: 11px;
     }
 
     .header .logo {
@@ -444,20 +461,21 @@
 
     .header .Signin-button,
     .header .signup-button {
+        height: 34px;
         padding: 0 9px;
-        font-size: 11px;
-    }
-
-    .header .header-nav {
-        gap: 8px;
-    }
-
-    .header .header-nav a {
         font-size: 11px;
     }
 }
 
-/* Respect reduced-motion preferences */
+/* =========================================
+   ACCESSIBILITY
+========================================= */
+
+.header a:focus-visible,
+.header button:focus-visible {
+    outline: 2px solid #ff8b37;
+    outline-offset: 3px;
+}
 
 @media (prefers-reduced-motion: reduce) {
     .header *,
@@ -465,6 +483,6 @@
     .header *::after {
         animation-duration: 0.01ms !important;
         transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
     }
 }
-

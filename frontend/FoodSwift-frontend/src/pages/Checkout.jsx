@@ -73,27 +73,32 @@ function Checkout() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
-  // Coupon state
   const [couponCode, setCouponCode] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [couponLoading, setCouponLoading] = useState(false);
   const [couponMessage, setCouponMessage] = useState("");
   const [couponError, setCouponError] = useState("");
 
-  // Available coupon state
   const [availableCoupons, setAvailableCoupons] = useState([]);
   const [loadingCoupons, setLoadingCoupons] = useState(false);
 
-  // Saved address state
   const [savedAddresses, setSavedAddresses] = useState([]);
   const [selectedAddressId, setSelectedAddressId] = useState("");
   const [loadingAddresses, setLoadingAddresses] = useState(true);
   const [addressMessage, setAddressMessage] = useState("");
 
-  // New address form state
   const [showAddressForm, setShowAddressForm] = useState(false);
   const [savingAddress, setSavingAddress] = useState(false);
   const [addressForm, setAddressForm] = useState(emptyAddressForm);
+
+  const itemCount = useMemo(
+    () =>
+      cart.items.reduce(
+        (sum, item) => sum + Number(item.quantity || 0),
+        0
+      ),
+    [cart.items]
+  );
 
   const subtotal = useMemo(
     () =>
@@ -107,7 +112,6 @@ function Checkout() {
 
   const deliveryFee = cart.items.length ? 40 : 0;
 
-  // Use server-calculated amounts after successful coupon validation.
   const displayedSubtotal = appliedCoupon
     ? Number(appliedCoupon.subtotal)
     : subtotal;
@@ -124,7 +128,6 @@ function Checkout() {
     ? Number(appliedCoupon.total_amount)
     : subtotal + deliveryFee;
 
-  // Load saved delivery addresses.
   const loadSavedAddresses = useCallback(async () => {
     const token = localStorage.getItem("accessToken");
 
@@ -138,9 +141,7 @@ function Checkout() {
 
     try {
       const response = await fetch(`${ACCOUNT_API}/addresses/`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { Authorization: `Bearer ${token}` },
       });
 
       const data = await response.json().catch(() => null);
@@ -161,8 +162,8 @@ function Checkout() {
             return currentId;
           }
 
-          const defaultAddress = results.find((item) => item.is_default);
-          const selected = defaultAddress || results[0];
+          const selected =
+            results.find((item) => item.is_default) || results[0];
 
           setAddress(getAddressText(selected));
           setPhone(selected.phone || "");
@@ -180,7 +181,6 @@ function Checkout() {
     }
   }, []);
 
-  // Load coupons available to the logged-in customer.
   const loadAvailableCoupons = useCallback(async () => {
     const token = localStorage.getItem("accessToken");
 
@@ -193,9 +193,7 @@ function Checkout() {
 
     try {
       const response = await fetch(`${ORDERS_API}/coupons/`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { Authorization: `Bearer ${token}` },
       });
 
       const data = await response.json().catch(() => null);
@@ -223,8 +221,6 @@ function Checkout() {
     loadAvailableCoupons();
   }, [loadAvailableCoupons]);
 
-  // Apply a coupon using the backend validation API.
-  // Accepts a code argument so coupon-list buttons can apply directly.
   async function applyCoupon(codeToApply = couponCode) {
     setCouponMessage("");
     setCouponError("");
@@ -298,6 +294,7 @@ function Checkout() {
 
   function handleSelectAddress(event) {
     const id = event.target.value;
+
     setSelectedAddressId(id);
     setAddressMessage("");
     setError("");
@@ -407,7 +404,6 @@ function Checkout() {
       setAddressMessage("Address saved successfully.");
 
       await loadSavedAddresses();
-
       setSelectedAddressId(String(data.id));
     } catch (err) {
       setError(err.message || "Unable to save this address.");
@@ -452,7 +448,6 @@ function Checkout() {
     setSubmitting(true);
 
     try {
-      // Step 1: Create the order in Django.
       const orderPayload = {
         restaurant: Number(cart.restaurantId),
         items: cart.items.map((item) => ({
@@ -465,7 +460,6 @@ function Checkout() {
         notes: notes.trim(),
       };
 
-      // Send coupon only after successful validation.
       if (appliedCoupon) {
         orderPayload.coupon_code = appliedCoupon.coupon_code;
       }
@@ -491,10 +485,8 @@ function Checkout() {
         );
       }
 
-      // The order now exists. Clear the cart to prevent duplicate orders.
       localStorage.removeItem(CART_KEY);
 
-      // Step 2: Simulate payment only for the demo online option.
       if (paymentMethod === "mock") {
         try {
           const paymentResponse = await fetch(
@@ -505,9 +497,7 @@ function Checkout() {
                 "Content-Type": "application/json",
                 Authorization: `Bearer ${token}`,
               },
-              body: JSON.stringify({
-                outcome: paymentOutcome,
-              }),
+              body: JSON.stringify({ outcome: paymentOutcome }),
             }
           );
 
@@ -550,7 +540,6 @@ function Checkout() {
         }
       }
 
-      // Step 3: COD order.
       navigate("/my-orders", {
         state: {
           orderPlaced: true,
@@ -587,552 +576,627 @@ function Checkout() {
 
   return (
     <main className="checkout-page">
-      <div className="checkout-heading">
-        <p className="checkout-eyebrow">FOODSWIFT · ALMOST THERE</p>
-        <h1>Complete your order</h1>
-        <p>Confirm your delivery details and place your order.</p>
-      </div>
+      <div className="checkout-container">
+        <header className="checkout-top-header">
+          <button
+            type="button"
+            className="checkout-back-link"
+            onClick={() => navigate("/cart")}
+          >
+            <span>←</span> Back to cart
+          </button>
 
-      <form className="checkout-layout" onSubmit={placeOrder}>
-        <section className="checkout-form-panel">
-          <div className="checkout-section-heading">
-            <span className="checkout-step-number">1</span>
+          
+
+          <div className="checkout-secure-label">
+            <span>✓</span> Secure checkout
+          </div>
+        </header>
+
+        <section className="checkout-intro">
+          <div>
+            <p className="checkout-eyebrow">JUST ONE MORE STEP</p>
+            <h1>Checkout</h1>
+            <p>Good food is on its way. Confirm your order details.</p>
+          </div>
+          <div className="checkout-order-count">
+            <span>{itemCount}</span>
             <div>
-              <h2>Delivery details</h2>
-              <p>Where should we deliver your food?</p>
+              <strong>Items in your order</strong>
+              <small>Ready for checkout</small>
             </div>
           </div>
+        </section>
 
-          <div className="checkout-saved-addresses">
-            <div className="checkout-saved-address-heading">
-              <label htmlFor="saved-address-select">
-                Choose a saved address
-              </label>
-              <button
-                type="button"
-                onClick={() => navigate("/addresses")}
-              >
-                Manage addresses
-              </button>
-            </div>
-
-            {loadingAddresses ? (
-              <p className="checkout-address-hint">
-                Loading your saved addresses...
-              </p>
-            ) : savedAddresses.length > 0 ? (
-              <select
-                id="saved-address-select"
-                value={selectedAddressId}
-                onChange={handleSelectAddress}
-              >
-                <option value="">Enter a different address manually</option>
-                {savedAddresses.map((item) => (
-                  <option key={item.id} value={String(item.id)}>
-                    {item.label.charAt(0).toUpperCase() +
-                      item.label.slice(1)}
-                    {item.is_default ? " (Default)" : ""} —{" "}
-                    {item.address_line}, {item.city}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <p className="checkout-address-hint">
-                No saved addresses yet. Enter your delivery details below or
-                add an address here.
-              </p>
-            )}
-
-            {addressMessage && (
-              <p className="checkout-address-success" role="status">
-                {addressMessage}
-              </p>
-            )}
-
-            <button
-              type="button"
-              className="checkout-save-address-toggle"
-              onClick={() => {
-                if (showAddressForm) {
-                  setShowAddressForm(false);
-                } else {
-                  openNewAddressForm();
-                }
-              }}
-            >
-              {showAddressForm
-                ? "Cancel adding address"
-                : "+ Save a new address"}
-            </button>
+        <div className="checkout-progress">
+          <div className="checkout-progress-step active">
+            <span>1</span>
+            <strong>Delivery</strong>
           </div>
+          <div className="checkout-progress-line" />
+          <div className="checkout-progress-step active">
+            <span>2</span>
+            <strong>Payment</strong>
+          </div>
+          <div className="checkout-progress-line" />
+          <div className="checkout-progress-step">
+            <span>3</span>
+            <strong>Confirmation</strong>
+          </div>
+        </div>
 
-          {showAddressForm && (
-            <div className="checkout-new-address-form">
-              <h3>Save a new delivery address</h3>
-              <p className="checkout-address-hint">
-                Fill in the address details to save them to your account.
-              </p>
+        <form className="checkout-layout" onSubmit={placeOrder}>
+          <div className="checkout-main-column">
+            <section className="checkout-card delivery-card">
+              <div className="checkout-card-heading">
+                <div className="checkout-heading-icon delivery-icon">
+                  <span>⌖</span>
+                </div>
+                <div>
+                  <h2>Delivery address</h2>
+                  <p>Where would you like your food delivered?</p>
+                </div>
+                <span className="checkout-section-tag">REQUIRED</span>
+              </div>
 
-              <div className="checkout-address-grid">
-                <div className="checkout-field">
-                  <label htmlFor="new-address-label">Address type *</label>
-                  <select
-                    id="new-address-label"
-                    name="label"
-                    value={addressForm.label}
-                    onChange={handleAddressFormChange}
-                    required
+              <div className="checkout-saved-addresses">
+                <div className="checkout-saved-address-heading">
+                  <label htmlFor="saved-address-select">
+                    Your saved locations
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => navigate("/addresses")}
                   >
-                    <option value="home">Home</option>
-                    <option value="work">Work</option>
-                    <option value="other">Other</option>
-                  </select>
+                    Manage addresses
+                  </button>
                 </div>
 
+                {loadingAddresses ? (
+                  <p className="checkout-address-hint">
+                    Loading your saved addresses...
+                  </p>
+                ) : savedAddresses.length > 0 ? (
+                  <select
+                    id="saved-address-select"
+                    value={selectedAddressId}
+                    onChange={handleSelectAddress}
+                  >
+                    <option value="">Enter a different address manually</option>
+                    {savedAddresses.map((item) => (
+                      <option key={item.id} value={String(item.id)}>
+                        {item.label.charAt(0).toUpperCase() +
+                          item.label.slice(1)}
+                        {item.is_default ? " (Default)" : ""} —{" "}
+                        {item.address_line}, {item.city}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <p className="checkout-address-hint">
+                    No saved addresses yet. Enter your delivery address below.
+                  </p>
+                )}
+
+                {addressMessage && (
+                  <p className="checkout-address-success" role="status">
+                    {addressMessage}
+                  </p>
+                )}
+
+                <button
+                  type="button"
+                  className="checkout-save-address-toggle"
+                  onClick={() => {
+                    if (showAddressForm) {
+                      setShowAddressForm(false);
+                    } else {
+                      openNewAddressForm();
+                    }
+                  }}
+                >
+                  {showAddressForm
+                    ? "− Cancel adding address"
+                    : "+ Add a new address"}
+                </button>
+              </div>
+
+              {showAddressForm && (
+                <div className="checkout-new-address-form">
+                  <h3>New delivery location</h3>
+                  <p className="checkout-address-hint">
+                    Save this location to your FoodSwift account.
+                  </p>
+
+                  <div className="checkout-address-grid">
+                    <div className="checkout-field">
+                      <label htmlFor="new-address-label">Address type *</label>
+                      <select
+                        id="new-address-label"
+                        name="label"
+                        value={addressForm.label}
+                        onChange={handleAddressFormChange}
+                        required
+                      >
+                        <option value="home">Home</option>
+                        <option value="work">Work</option>
+                        <option value="other">Other</option>
+                      </select>
+                    </div>
+
+                    <div className="checkout-field">
+                      <label htmlFor="new-address-name">Recipient name *</label>
+                      <input
+                        id="new-address-name"
+                        name="recipient_name"
+                        value={addressForm.recipient_name}
+                        onChange={handleAddressFormChange}
+                        maxLength={100}
+                        required
+                      />
+                    </div>
+
+                    <div className="checkout-field">
+                      <label htmlFor="new-address-phone">Mobile number *</label>
+                      <input
+                        id="new-address-phone"
+                        name="phone"
+                        type="tel"
+                        inputMode="numeric"
+                        value={addressForm.phone}
+                        onChange={(event) =>
+                          setAddressForm((current) => ({
+                            ...current,
+                            phone: event.target.value.replace(/\D/g, "").slice(0, 10),
+                          }))
+                        }
+                        maxLength={10}
+                        placeholder="10-digit mobile number"
+                        required
+                      />
+                    </div>
+
+                    <div className="checkout-field">
+                      <label htmlFor="new-address-line">House / street *</label>
+                      <textarea
+                        id="new-address-line"
+                        name="address_line"
+                        value={addressForm.address_line}
+                        onChange={handleAddressFormChange}
+                        maxLength={255}
+                        rows={2}
+                        required
+                      />
+                    </div>
+
+                    <div className="checkout-field">
+                      <label htmlFor="new-address-landmark">Landmark</label>
+                      <input
+                        id="new-address-landmark"
+                        name="landmark"
+                        value={addressForm.landmark}
+                        onChange={handleAddressFormChange}
+                        maxLength={255}
+                      />
+                    </div>
+
+                    <div className="checkout-field">
+                      <label htmlFor="new-address-city">City *</label>
+                      <input
+                        id="new-address-city"
+                        name="city"
+                        value={addressForm.city}
+                        onChange={handleAddressFormChange}
+                        maxLength={100}
+                        required
+                      />
+                    </div>
+
+                    <div className="checkout-field">
+                      <label htmlFor="new-address-state">State *</label>
+                      <input
+                        id="new-address-state"
+                        name="state"
+                        value={addressForm.state}
+                        onChange={handleAddressFormChange}
+                        maxLength={100}
+                        required
+                      />
+                    </div>
+
+                    <div className="checkout-field">
+                      <label htmlFor="new-address-postal">Postal code *</label>
+                      <input
+                        id="new-address-postal"
+                        name="postal_code"
+                        type="text"
+                        inputMode="numeric"
+                        value={addressForm.postal_code}
+                        onChange={(event) =>
+                          setAddressForm((current) => ({
+                            ...current,
+                            postal_code: event.target.value.replace(/\D/g, "").slice(0, 6),
+                          }))
+                        }
+                        maxLength={6}
+                        placeholder="6-digit PIN code"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <label className="checkout-default-address">
+                    <input
+                      type="checkbox"
+                      name="is_default"
+                      checked={addressForm.is_default}
+                      onChange={handleAddressFormChange}
+                    />
+                    Set as my default address
+                  </label>
+
+                  <button
+                    type="button"
+                    className="checkout-primary-button checkout-save-new-address-button"
+                    disabled={savingAddress}
+                    onClick={saveNewAddress}
+                  >
+                    {savingAddress ? "Saving address..." : "Save address"}
+                  </button>
+                </div>
+              )}
+
+              <div className="checkout-fields">
                 <div className="checkout-field">
-                  <label htmlFor="new-address-name">Recipient name *</label>
-                  <input
-                    id="new-address-name"
-                    name="recipient_name"
-                    value={addressForm.recipient_name}
-                    onChange={handleAddressFormChange}
-                    maxLength={100}
+                  <label htmlFor="delivery-address">
+                    Complete delivery address *
+                  </label>
+                  <textarea
+                    id="delivery-address"
+                    value={address}
+                    onChange={(event) => {
+                      setAddress(event.target.value);
+                      setSelectedAddressId("");
+                    }}
+                    placeholder="House number, street, area, landmark, city and PIN code"
+                    rows={3}
                     required
+                    minLength={10}
                   />
                 </div>
 
                 <div className="checkout-field">
-                  <label htmlFor="new-address-phone">Mobile number *</label>
+                  <label htmlFor="delivery-phone">Contact mobile number *</label>
                   <input
-                    id="new-address-phone"
-                    name="phone"
+                    id="delivery-phone"
                     type="tel"
                     inputMode="numeric"
-                    value={addressForm.phone}
+                    value={phone}
                     onChange={(event) =>
-                      setAddressForm((current) => ({
-                        ...current,
-                        phone: event.target.value.replace(/\D/g, "").slice(0, 10),
-                      }))
+                      setPhone(event.target.value.replace(/\D/g, "").slice(0, 10))
                     }
-                    maxLength={10}
                     placeholder="10-digit mobile number"
+                    pattern="[6-9][0-9]{9}"
+                    maxLength={10}
                     required
                   />
                 </div>
 
                 <div className="checkout-field">
-                  <label htmlFor="new-address-line">House / street *</label>
+                  <label htmlFor="order-notes">
+                    Delivery instructions <span>(Optional)</span>
+                  </label>
                   <textarea
-                    id="new-address-line"
-                    name="address_line"
-                    value={addressForm.address_line}
-                    onChange={handleAddressFormChange}
-                    maxLength={255}
+                    id="order-notes"
+                    value={notes}
+                    onChange={(event) => setNotes(event.target.value)}
+                    placeholder="For example: Call when you reach the gate."
                     rows={2}
-                    required
-                  />
-                </div>
-
-                <div className="checkout-field">
-                  <label htmlFor="new-address-landmark">Landmark</label>
-                  <input
-                    id="new-address-landmark"
-                    name="landmark"
-                    value={addressForm.landmark}
-                    onChange={handleAddressFormChange}
-                    maxLength={255}
-                  />
-                </div>
-
-                <div className="checkout-field">
-                  <label htmlFor="new-address-city">City *</label>
-                  <input
-                    id="new-address-city"
-                    name="city"
-                    value={addressForm.city}
-                    onChange={handleAddressFormChange}
-                    maxLength={100}
-                    required
-                  />
-                </div>
-
-                <div className="checkout-field">
-                  <label htmlFor="new-address-state">State *</label>
-                  <input
-                    id="new-address-state"
-                    name="state"
-                    value={addressForm.state}
-                    onChange={handleAddressFormChange}
-                    maxLength={100}
-                    required
-                  />
-                </div>
-
-                <div className="checkout-field">
-                  <label htmlFor="new-address-postal">Postal code *</label>
-                  <input
-                    id="new-address-postal"
-                    name="postal_code"
-                    type="text"
-                    inputMode="numeric"
-                    value={addressForm.postal_code}
-                    onChange={(event) =>
-                      setAddressForm((current) => ({
-                        ...current,
-                        postal_code: event.target.value.replace(/\D/g, "").slice(0, 6),
-                      }))
-                    }
-                    maxLength={6}
-                    placeholder="6-digit PIN code"
-                    required
                   />
                 </div>
               </div>
+            </section>
 
-              <label className="checkout-default-address">
+            <section className="checkout-card payment-card">
+              <div className="checkout-card-heading">
+                <div className="checkout-heading-icon payment-icon">
+                  <span>₹</span>
+                </div>
+                <div>
+                  <h2>Payment method</h2>
+                  <p>Select your preferred payment option.</p>
+                </div>
+                <span className="checkout-section-tag">REQUIRED</span>
+              </div>
+
+              <div className="checkout-payment-list">
+                <label
+                  className={`checkout-payment-option ${
+                    paymentMethod === "cod" ? "selected" : ""
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="payment"
+                    value="cod"
+                    checked={paymentMethod === "cod"}
+                    onChange={() => setPaymentMethod("cod")}
+                  />
+                  <span className="checkout-payment-symbol">₹</span>
+                  <span className="checkout-payment-text">
+                    <strong>Cash on Delivery</strong>
+                    <small>Pay in cash when your order arrives.</small>
+                  </span>
+                  <span className="checkout-payment-check">
+                    {paymentMethod === "cod" ? "✓" : ""}
+                  </span>
+                </label>
+
+                <label
+                  className={`checkout-payment-option ${
+                    paymentMethod === "mock" ? "selected" : ""
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="payment"
+                    value="mock"
+                    checked={paymentMethod === "mock"}
+                    onChange={() => setPaymentMethod("mock")}
+                  />
+                  <span className="checkout-payment-symbol online-symbol">↗</span>
+                  <span className="checkout-payment-text">
+                    <strong>Online Payment (Demo)</strong>
+                    <small>Simulated payment. No real money is charged.</small>
+                  </span>
+                  <span className="checkout-payment-check">
+                    {paymentMethod === "mock" ? "✓" : ""}
+                  </span>
+                </label>
+              </div>
+
+              {paymentMethod === "mock" && (
+                <div className="checkout-demo-payment">
+                  <div className="checkout-field">
+                    <label htmlFor="mock-outcome">Demo payment result</label>
+                    <select
+                      id="mock-outcome"
+                      value={paymentOutcome}
+                      onChange={(event) => setPaymentOutcome(event.target.value)}
+                    >
+                      <option value="success">Simulate successful payment</option>
+                      <option value="failure">Simulate failed payment</option>
+                    </select>
+                    <small>
+                      Demo only. This does not contact a real payment provider.
+                    </small>
+                  </div>
+                </div>
+              )}
+
+              {error && (
+                <div className="checkout-error" role="alert">
+                  {error}
+                  {error.includes("log in") && (
+                    <button type="button" onClick={() => navigate("/")}>
+                      Go to home and log in
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <div className="checkout-submit-area">
+                <button
+                  type="submit"
+                  className="checkout-primary-button checkout-place-button"
+                  disabled={submitting || couponLoading}
+                >
+                  {submitting
+                    ? "Processing your order..."
+                    : paymentMethod === "mock"
+                      ? `Place order & simulate payment · ₹${total.toFixed(2)}`
+                      : `Place order · ₹${total.toFixed(2)}`}
+                </button>
+                <p className="checkout-secure-note">
+                  {paymentMethod === "mock"
+                    ? "Demo payment only. No real money will be charged."
+                    : "Review your details before confirming your order."}
+                </p>
+              </div>
+            </section>
+          </div>
+
+          <aside className="checkout-summary">
+            <div className="checkout-summary-heading">
+              <div>
+                <p className="checkout-summary-eyebrow">YOUR ORDER</p>
+                <h2>Order summary</h2>
+              </div>
+              <span className="checkout-summary-count">{itemCount} items</span>
+            </div>
+
+            <div className="checkout-summary-items">
+              {cart.items.map((item) => (
+                <div className="checkout-summary-item" key={item.id}>
+                  <div className="checkout-item-thumbnail">🍽</div>
+                  <div className="checkout-summary-item-info">
+                    <strong>{item.name}</strong>
+                    <span>Quantity: {item.quantity}</span>
+                  </div>
+                  <strong className="checkout-item-price">
+                    ₹
+                    {(
+                      Number(item.price || 0) * Number(item.quantity || 0)
+                    ).toFixed(2)}
+                  </strong>
+                </div>
+              ))}
+            </div>
+
+            <div className="checkout-coupon-section">
+              <div className="checkout-coupon-heading">
+                <span className="checkout-coupon-icon">%</span>
+                <div>
+                  <h3>Offers & coupons</h3>
+                  <p>Save more on your order</p>
+                </div>
+              </div>
+
+              <div className="checkout-available-coupons">
+                {loadingCoupons ? (
+                  <p className="checkout-address-hint">
+                    Loading available coupons...
+                  </p>
+                ) : availableCoupons.length > 0 ? (
+                  availableCoupons.map((coupon) => (
+                    <div
+                      className="checkout-available-coupon"
+                      key={coupon.id}
+                    >
+                      <div className="checkout-coupon-ticket">
+                        <strong>{coupon.code}</strong>
+                        <span>
+                          {coupon.discount_type === "percentage"
+                            ? `${Number(coupon.discount_value)}% OFF`
+                            : `₹${Number(coupon.discount_value).toFixed(2)} OFF`}
+                        </span>
+                        <small>
+                          Minimum order ₹
+                          {Number(coupon.minimum_order_amount).toFixed(2)}
+                        </small>
+                        {coupon.maximum_discount &&
+                          coupon.discount_type === "percentage" && (
+                            <small>
+                              Maximum discount ₹
+                              {Number(coupon.maximum_discount).toFixed(2)}
+                            </small>
+                          )}
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={
+                          couponLoading ||
+                          appliedCoupon?.coupon_code === coupon.code
+                        }
+                        onClick={() => {
+                          setCouponCode(coupon.code);
+                          applyCoupon(coupon.code);
+                        }}
+                      >
+                        {appliedCoupon?.coupon_code === coupon.code
+                          ? "Applied"
+                          : "Apply"}
+                      </button>
+                    </div>
+                  ))
+                ) : (
+                  <p className="checkout-address-hint">
+                    No available coupons right now.
+                  </p>
+                )}
+              </div>
+
+              <div className="checkout-coupon-form">
                 <input
-                  type="checkbox"
-                  name="is_default"
-                  checked={addressForm.is_default}
-                  onChange={handleAddressFormChange}
+                  type="text"
+                  value={couponCode}
+                  onChange={(event) => {
+                    const newCode = event.target.value.toUpperCase();
+                    setCouponCode(newCode);
+
+                    if (
+                      appliedCoupon &&
+                      newCode.trim() !==
+                        appliedCoupon.coupon_code.toUpperCase()
+                    ) {
+                      setAppliedCoupon(null);
+                      setCouponMessage("");
+                    }
+
+                    setCouponError("");
+                  }}
+                  placeholder="Enter coupon code"
+                  maxLength={30}
+                  disabled={couponLoading}
+                  aria-label="Coupon code"
                 />
-                Set as my default address
-              </label>
+                <button
+                  type="button"
+                  onClick={() => applyCoupon()}
+                  disabled={couponLoading || !couponCode.trim()}
+                >
+                  {couponLoading ? "..." : "Apply"}
+                </button>
+              </div>
 
-              <button
-                type="button"
-                className="checkout-primary-button checkout-save-new-address-button"
-                disabled={savingAddress}
-                onClick={saveNewAddress}
-              >
-                {savingAddress ? "Saving address..." : "Save address"}
-              </button>
-            </div>
-          )}
+              {couponMessage && (
+                <div className="checkout-coupon-success" role="status">
+                  {couponMessage}
+                </div>
+              )}
 
-          <div className="checkout-field">
-            <label htmlFor="delivery-address">
-              Complete delivery address *
-            </label>
-            <textarea
-              id="delivery-address"
-              value={address}
-              onChange={(event) => {
-                setAddress(event.target.value);
-                setSelectedAddressId("");
-              }}
-              placeholder="House/flat number, street, area, landmark, city and PIN code"
-              rows={4}
-              required
-              minLength={10}
-            />
-          </div>
+              {couponError && (
+                <div className="checkout-coupon-error" role="alert">
+                  {couponError}
+                </div>
+              )}
 
-          <div className="checkout-field">
-            <label htmlFor="delivery-phone">Contact mobile number *</label>
-            <input
-              id="delivery-phone"
-              type="tel"
-              inputMode="numeric"
-              value={phone}
-              onChange={(event) =>
-                setPhone(event.target.value.replace(/\D/g, "").slice(0, 10))
-              }
-              placeholder="10-digit mobile number"
-              pattern="[6-9][0-9]{9}"
-              maxLength={10}
-              required
-            />
-          </div>
-
-          <div className="checkout-field">
-            <label htmlFor="order-notes">Delivery instructions (optional)</label>
-            <textarea
-              id="order-notes"
-              value={notes}
-              onChange={(event) => setNotes(event.target.value)}
-              placeholder="Gate instructions or other notes"
-              rows={3}
-            />
-          </div>
-
-          <div className="checkout-section-heading payment-heading">
-            <span className="checkout-step-number">2</span>
-            <div>
-              <h2>Payment method</h2>
-              <p>Choose how you want to pay.</p>
-            </div>
-          </div>
-
-          <label className="checkout-payment-option">
-            <input
-              type="radio"
-              name="payment"
-              value="cod"
-              checked={paymentMethod === "cod"}
-              onChange={() => setPaymentMethod("cod")}
-            />
-            <span className="checkout-cod-icon">₹</span>
-            <span className="checkout-payment-text">
-              <strong>Cash on Delivery</strong>
-              <small>Pay when your order arrives</small>
-            </span>
-            <span className="checkout-payment-check">
-              {paymentMethod === "cod" ? "✓" : ""}
-            </span>
-          </label>
-
-          <label className="checkout-payment-option">
-            <input
-              type="radio"
-              name="payment"
-              value="mock"
-              checked={paymentMethod === "mock"}
-              onChange={() => setPaymentMethod("mock")}
-            />
-            <span className="checkout-cod-icon">↗</span>
-            <span className="checkout-payment-text">
-              <strong>Online Payment (Demo)</strong>
-              <small>Simulated payment — no real money</small>
-            </span>
-            <span className="checkout-payment-check">
-              {paymentMethod === "mock" ? "✓" : ""}
-            </span>
-          </label>
-
-          {paymentMethod === "mock" && (
-            <div className="checkout-field">
-              <label htmlFor="mock-outcome">Demo payment result</label>
-              <select
-                id="mock-outcome"
-                value={paymentOutcome}
-                onChange={(event) => setPaymentOutcome(event.target.value)}
-              >
-                <option value="success">Simulate successful payment</option>
-                <option value="failure">Simulate failed payment</option>
-              </select>
-              <small>
-                Demo only. This does not contact a real payment provider.
-              </small>
-            </div>
-          )}
-
-          {error && (
-            <div className="checkout-error" role="alert">
-              {error}
-              {error.includes("log in") && (
-                <button type="button" onClick={() => navigate("/")}>
-                  Go to home and log in
+              {appliedCoupon && (
+                <button
+                  type="button"
+                  className="checkout-remove-coupon-button"
+                  onClick={removeCoupon}
+                >
+                  Remove applied coupon
                 </button>
               )}
             </div>
-          )}
 
-          <button
-            type="submit"
-            className="checkout-primary-button checkout-place-button"
-            disabled={submitting || couponLoading}
-          >
-            {submitting
-              ? "Processing your order..."
-              : paymentMethod === "mock"
-                ? `Place order & simulate payment · ₹${total.toFixed(2)}`
-                : `Place order · ₹${total.toFixed(2)}`}
-          </button>
+            <div className="checkout-bill">
+              <h3>Bill details</h3>
 
-          <p className="checkout-secure-note">
-            {paymentMethod === "mock"
-              ? "Demo payment only. No real money will be charged."
-              : "Please review your delivery details before placing your order."}
-          </p>
-        </section>
+              <div className="checkout-price-row">
+                <span>Item subtotal</span>
+                <span>₹{displayedSubtotal.toFixed(2)}</span>
+              </div>
 
-        <aside className="checkout-summary">
-          <h2>Order summary</h2>
-          <p className="checkout-item-count">
-            {cart.items.reduce(
-              (sum, item) => sum + Number(item.quantity || 0),
-              0
-            )}{" "}
-            item(s)
-          </p>
-
-          <div className="checkout-summary-items">
-            {cart.items.map((item) => (
-              <div className="checkout-summary-item" key={item.id}>
-                <div className="checkout-summary-item-info">
-                  <span className="checkout-item-quantity">
-                    {item.quantity}×
-                  </span>
-                  <span>{item.name}</span>
+              {appliedCoupon && (
+                <div className="checkout-price-row checkout-discount-row">
+                  <span>Coupon discount</span>
+                  <strong>-₹{discountAmount.toFixed(2)}</strong>
                 </div>
-                <strong>
-                  ₹
-                  {(
-                    Number(item.price || 0) * Number(item.quantity || 0)
-                  ).toFixed(2)}
-                </strong>
-              </div>
-            ))}
-          </div>
-
-          {/* Coupon section */}
-          <div className="checkout-coupon-section">
-            <h3>Apply coupon</h3>
-            <p>Choose an available offer or enter a coupon code.</p>
-
-            {/* Available coupons from the backend */}
-            <div className="checkout-available-coupons">
-              {loadingCoupons ? (
-                <p className="checkout-address-hint">
-                  Loading available coupons...
-                </p>
-              ) : availableCoupons.length > 0 ? (
-                availableCoupons.map((coupon) => (
-                  <div
-                    className="checkout-available-coupon"
-                    key={coupon.id}
-                  >
-                    <div className="checkout-available-coupon-info">
-                      <strong>{coupon.code}</strong>
-
-                      <p>
-                        {coupon.discount_type === "percentage"
-                          ? `${Number(coupon.discount_value)}% OFF`
-                          : `₹${Number(coupon.discount_value).toFixed(2)} OFF`}
-                      </p>
-
-                      <small>
-                        Minimum order: ₹
-                        {Number(coupon.minimum_order_amount).toFixed(2)}
-                      </small>
-
-                      {coupon.maximum_discount &&
-                        coupon.discount_type === "percentage" && (
-                          <small>
-                            {" "}
-                            · Maximum discount: ₹
-                            {Number(coupon.maximum_discount).toFixed(2)}
-                          </small>
-                        )}
-                    </div>
-
-                    <button
-                      type="button"
-                      disabled={
-                        couponLoading ||
-                        appliedCoupon?.coupon_code === coupon.code
-                      }
-                      onClick={() => {
-                        setCouponCode(coupon.code);
-                        applyCoupon(coupon.code);
-                      }}
-                    >
-                      {appliedCoupon?.coupon_code === coupon.code
-                        ? "Applied"
-                        : "Apply"}
-                    </button>
-                  </div>
-                ))
-              ) : (
-                <p className="checkout-address-hint">
-                  No available coupons right now.
-                </p>
               )}
-            </div>
 
-            {/* Manual coupon entry */}
-            <div className="checkout-coupon-form">
-              <input
-                type="text"
-                value={couponCode}
-                onChange={(event) => {
-                  const newCode = event.target.value.toUpperCase();
-                  setCouponCode(newCode);
-
-                  if (
-                    appliedCoupon &&
-                    newCode.trim() !==
-                      appliedCoupon.coupon_code.toUpperCase()
-                  ) {
-                    setAppliedCoupon(null);
-                    setCouponMessage("");
-                  }
-
-                  setCouponError("");
-                }}
-                placeholder="Enter coupon code"
-                maxLength={30}
-                disabled={couponLoading}
-                aria-label="Coupon code"
-              />
-
-              <button
-                type="button"
-                onClick={() => applyCoupon()}
-                disabled={couponLoading || !couponCode.trim()}
-              >
-                {couponLoading ? "Checking..." : "Apply"}
-              </button>
-            </div>
-
-            {couponMessage && (
-              <div className="checkout-coupon-success" role="status">
-                {couponMessage}
+              <div className="checkout-price-row">
+                <span>Delivery fee</span>
+                <span>₹{displayedDeliveryFee.toFixed(2)}</span>
               </div>
-            )}
 
-            {couponError && (
-              <div className="checkout-coupon-error" role="alert">
-                {couponError}
+              <div className="checkout-total-row">
+                <div>
+                  <strong>To pay</strong>
+                  <small>Inclusive of displayed charges</small>
+                </div>
+                <strong>₹{total.toFixed(2)}</strong>
               </div>
-            )}
-
-            {appliedCoupon && (
-              <button
-                type="button"
-                className="checkout-remove-coupon-button"
-                onClick={removeCoupon}
-              >
-                Remove coupon
-              </button>
-            )}
-          </div>
-
-          <div className="checkout-price-row">
-            <span>Item subtotal</span>
-            <span>₹{displayedSubtotal.toFixed(2)}</span>
-          </div>
-
-          {appliedCoupon && (
-            <div className="checkout-price-row checkout-discount-row">
-              <span>
-                Coupon discount ({appliedCoupon.coupon_code})
-              </span>
-              <strong>-₹{discountAmount.toFixed(2)}</strong>
             </div>
-          )}
 
-          <div className="checkout-price-row">
-            <span>Delivery fee</span>
-            <span>₹{displayedDeliveryFee.toFixed(2)}</span>
-          </div>
+            <div className="checkout-summary-footer">
+              <span>✓</span>
+              <p>Your order details are ready. Place your order when you're happy.</p>
+            </div>
 
-          <div className="checkout-total-row">
-            <strong>Total payable</strong>
-            <strong>₹{total.toFixed(2)}</strong>
-          </div>
-
-          <button
-            type="button"
-            className="checkout-back-button"
-            onClick={() => navigate("/cart")}
-          >
-            ← Return to cart
-          </button>
-        </aside>
-      </form>
+            <button
+              type="button"
+              className="checkout-back-button"
+              onClick={() => navigate("/cart")}
+            >
+              ← Edit cart
+            </button>
+          </aside>
+        </form>
+      </div>
     </main>
   );
 }

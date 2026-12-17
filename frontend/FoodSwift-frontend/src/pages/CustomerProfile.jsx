@@ -290,9 +290,9 @@ function CustomerProfile() {
     <main className="customer-profile-page">
       <div className="profile-page-heading">
         <button
-          className="profile-back-button"
-          onClick={() => navigate("/")}
           type="button"
+          className="profile-back-button"
+          onClick={() => navigate("/home")}
         >
           ← Back to Home
         </button>
