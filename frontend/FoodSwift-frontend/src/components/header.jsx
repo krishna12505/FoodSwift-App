@@ -234,16 +234,7 @@ function Header({ openLogin, openRegister }) {
                                         <span className="menu-arrow">›</span>
                                     </button>
 
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setProfileOpen(false);
-                                            navigate("/favourites");
-                                        }}
-                                    >
-                                        <span>Favourites</span>
-                                        <span className="menu-arrow">›</span>
-                                    </button>
+                                    
 
                                     <button
                                         type="button"

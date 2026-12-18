@@ -323,9 +323,7 @@ function CustomerProfile() {
               My Orders
             </button>
 
-            <button type="button" onClick={() => navigate("/favourites")}>
-              Favourites
-            </button>
+            
 
             <button type="button" onClick={() => navigate("/addresses")}>
               Saved Addresses
